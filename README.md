@@ -1,12 +1,9 @@
 # ViroWatch
 
-ViroWatch is a bioinformatics software pipeline designed to facilitate real-time molecular surveillance of viral genomes. This lightweight, graph-based system efficiently handles and aggregates genomic sequencing data, particularly focusing on HIV-1 genomes. It is optimized for low-resource settings and can process data from multiple sequencing platforms, providing rapid and accessible insights into viral transmission dynamics and potential drug resistance.
+ViroWatch is a bioinformatics pipeline and graph database blueprint designed to facilitate real-time molecular surveillance of HIV-1 genomes. It is optimized for low-resource settings and can provide rapid and accessible insights into viral transmission dynamics and potential drug resistance.
 
-> [!IMPORTANT]  
-> This project is currently under active development, no release have been made.
->
-> In the meantime you can use a command line implementation of the pipeline in [HIV-64148](https://github.com/STTLab/HIV-64148) assembly pipeline.
-
+> [!IMPORTANT]
+> Use a command line implementation of the pipeline in [HIV-64148](https://github.com/STTLab/HIV-64148) assembly pipeline.
 
 ## Introduction
 
@@ -32,21 +29,17 @@ ViroWatch aims to enhance the management of genomic sequencing data using graph-
 
 | ![Figure 1: An illustration of entities relationship pattern for managing bacterial whole genome sequencing data and all relevant information by NosoGraph.](./README/Images/figure_1.png?raw=true "Figure 1")
 |:--
-| *Figure 1:* The sequencing data from Oxford Nanopore (ONT) sequencer will produce either signal file in POD5 format or raw reads FASTQ file based on the settings of the machine, alternatively, users can input raw read FASTQ file from other long read sequencing platform such as PacBio as well, the raw read will subjected to quality control, the first process is to identify the composition of organisms within the read set using Kraken2 to determine the identity of each read, with this data, we can identify contaminants or artifact sequences and remove them along with low quality reads in the QC process prior to assembly. For the assembly process user can choose to do a de novo assembly or reference-based assembly or both, Trycycler will be used to merge contigs from both type of assemblers together, however, this process requires user to manually curate each contig themselves before putting it into Trycycler. The final assembled contigs will be identify with BLASTn to retrieve complete or near complete HIV-1 genome, these genome will be assigned a subtype based on the subtype of the closest reference genome, additionally, the genomes are sent to Stanford HIV drug resistant database for identification of drug resistance mutation which are cross-verify with locally compute variant calling and variant effect prediction. The final clinical genomic report will comprised of a strain composition found within a sample, a list of drug resistant mutation, variants and their significance along with patient’s clinical data such as historical viral load or CD4 count.
+| *Figure 1:* The sequencing data from Oxford Nanopore (ONT) sequencer will produce either signal file in POD5 format or raw reads FASTQ file based on the settings of the machine, the raw read will subjected to quality control, the assembly process a de novo assembly. The final assembled contigs will be identify with BLASTn to retrieve complete or near complete HIV-1 genome, these genome will be assigned a subtype based on the subtype of the closest reference genome, additionally, the genomes are sent to Stanford HIV drug resistant database for identification of drug resistance mutation which are cross-verify with locally compute variant calling and variant effect prediction. The final clinical genomic report will comprised of a strain composition found within a sample, a list of drug resistant mutation, variants and their significance along with patient’s clinical data such as historical viral load or CD4 count.
 
 ## Tools
 
 - QC Tools (selectable)
   - [FiltLong](https://github.com/rrwick/Filtlong) (v0.2.1)
   - [LongQC](https://github.com/yfukasawa/LongQC) (v1.2.1)
-- Taxonomic sequence classification
-  - [Kraken2](https://github.com/DerrickWood/kraken2) (v2.1.3)
-- Assemblers (selectable)
-  - [Canu](https://github.com/marbl/canu) (v2.2)
+- Assemblers
   - [Flye\/MetaFlye](https://github.com/mikolmogorov/Flye) (v2.9.5)
-  - [HaploDMF](https://github.com/dhcai21/HaploDMF) (latest)
 - Variant caller
-  - [NanoCaller](https://github.com/WGLab/NanoCaller) (v3.6.0) - Variant calling from reads.
+  - [Medaka](https://github.com/nanoporetech/medaka) (v2.2.0) - Variant calling from reads.
   - [Snippy](https://github.com/tseemann/snippy) (latest) - Variant calling from assembled contigs.
 
 ## Data Sources
@@ -59,4 +52,65 @@ ViroWatch aims to enhance the management of genomic sequencing data using graph-
 
 | ![Figure 2: An illustration of entities relationship pattern for managing bacterial whole genome sequencing data and all relevant information by NosoGraph.](./README/Images/figure_2.png?raw=true "Figure 2")
 |:--
-| *Figure 2:* A knowledge graph is a structured representation of knowledge, typically consisting of entities, their attributes, and the relationships between them. This structure enables powerful data modeling, exploration, and analysis, making complex relationships within data more accessible and actionable. Knowledge graphs are derived from organizing unstructured information into a graph format, where nodes represent entities (such as people, places, or concepts) and edges represent the relationships between these entities. The knowledge graph for this study is illustrated in Figure 1. Starting from patients participate in sequencing experiment which follows certain protocol to produce sequencing data which then subjected to alignment with reference genome and/or de novo assembly and strain identification. Variants called from the sample may contain ARV resistant mutation which can be linked back to ARV medication which the patient may taking. This structure provides robust data transparency and discoverability.
+| *Figure 2:* The structure of the Knowledge Graph for ViroWatch
+
+The structure of the Knowledge Graph developed in the current system is illustrated in Figure 2. It is designed to be divided into three main domains based on interconnected clinical and biological knowledge, linked through defined relationships:
+
+1. Clinical terminology domain represents standardized clinical concepts using SNOMED Clinical Terms (Systematized Nomenclature of Medicine—Clinical Terms) as a controlled vocabulary. This domain covers entities such as disorders, clinical findings, health-related situations, and morphologic abnormalities. The use of such standards ensures consistency in patient data recording, enables systematic disease classification, and facilitates interoperability with external clinical databases.
+2. Patient and clinical metadata is used to store patient-related information, including key entities such as patients, specimens, and laboratory test results. These include measurements such as HIV viral load and CD4+ cell counts. This domain captures the clinical context by addressing “who” the patient is, “what” samples were collected, and “what” tests were performed along with their results, forming a critical foundation for downstream analysis.
+3. Microbiology and genomics domain represents biological data and analytical results derived from patient samples. It includes entities such as isolates, organisms, genome assemblies, and genetic variants generated from sequencing pipelines. This domain links molecular-level information with clinical data, enabling integrated analysis of relationships between pathogen genomics and clinical or epidemiological characteristics.
+
+## Usage
+
+This repository provides:
+
+- A conceptual schema defining node labels, relationship types, and data domains
+- Example CSV files for data import
+- Cypher queries demonstrating common operations and analytical use cases
+- Guidance for setting up Neo4j as a working environment
+
+Users can adopt the schema as a starting point, extend it to fit their specific use cases, and integrate it with custom pipelines or applications as needed.
+
+It is important to note that, **NosoGraph is not a database management system (DBMS)** and does not provide a complete software platform for data ingestion, storage, or analysis. Instead, it defines a blueprint outlining structured conceptual model that guides how clinical, microbiological, and genomic data should be organized and linked within a graph database. The implementation of the underlying infrastructure (e.g., data pipelines, deployment environment, access control, and application interfaces) is intentionally out of scope of this repository. Users are expected to adapt the schema to their own systems and integrate it with existing workflows or tools.
+
+We recommend using Neo4j as the platform offers an intuitive desktop interface, providing ease-of-use for general users and a mature ecosystem for graph-based development.
+
+> [info]
+> **Disclaimer:** This project is not affiliated with, endorsed by, or sponsored by Neo4j, Inc. “Neo4j” and related trademarks are the property of Neo4j, Inc. All references to Neo4j within this repository are for informational and implementation purposes only.
+
+### Quick Start (Neo4j Desktop)
+
+#### 1. Install Neo4j Desktop
+
+Download and install Neo4j Desktop from:
+
+[https://neo4j.com/download/](https://neo4j.com/download/)
+
+Follow instructions to download, install, and launch the application.
+
+#### 2. Create a New Database
+
+1. Choose "Local instances" on the sidebar menu
+2. Click "Create instance"
+3. Fill instance details according to instructions.
+4. Set a database name (e.g., nosograph-db)
+5. Set a password and store it securely
+6. Click “Create”.
+7. Connect to the instance through "Query" or "Explore" menu
+
+#### 3. Prepare Data Import
+
+To import data into Neo4j instance, if using CSV files, the file must be put into an import directory within an instance path. The path can be looked up in instances list in the connection screen `Path: C:\Users\<username>\.Neo4jDesktop2\Data\dbmss\dbms-<instance-id>\import`
+
+```Cyppher
+LOAD CSV WITH HEADERS FROM 'file:///<file_name>.csv' AS row
+RETURN row;
+```
+
+#### 4. Explore the Graph
+
+From Query menu after connected to an instance you may use Neo4j Browser to:
+
+- Visualize relationships interactively
+- Expand nodes (double-click)
+- Run example queries from this repository
