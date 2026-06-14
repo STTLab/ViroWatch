@@ -73,3 +73,21 @@ workflow STAGE_IO_MEDAKA {
     emit:
     consensus = ch_consensus
 }
+
+// ── Medaka consensus (plain) from outdir → [meta, consensus_fasta] ───────────
+// Finds: <outdir>/<SID>/03_medaka_consensus/consensus.fasta
+// Used by QUAST; the plain fasta keeps the original medaka contig names.
+
+workflow STAGE_IO_CONSENSUS {
+    main:
+    Channel
+        .fromPath("${params.outdir}/*/03_medaka_consensus/consensus.fasta", checkIfExists: true)
+        .map { fa ->
+            def meta = [id: fa.parent.parent.name]
+            [meta, fa]
+        }
+        .set { ch_consensus }
+
+    emit:
+    consensus = ch_consensus
+}

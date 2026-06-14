@@ -10,11 +10,13 @@ include { ASSEMBLY         } from './subworkflows/local/assembly'
 include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
 include { VARIANT          } from './subworkflows/local/variant'
 include { RESISTANCE_BLAST } from './subworkflows/local/resistance_blast'
+include { AGGREGATE_QC     } from './subworkflows/local/aggregate_qc'
 include {
     SAMPLESHEET_TO_CHANNEL
     STAGE_IO_FILTERED_FQ
     STAGE_IO_ASSEMBLY
     STAGE_IO_MEDAKA
+    STAGE_IO_CONSENSUS
 } from './subworkflows/local/stage_io'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -101,6 +103,17 @@ workflow {
         STAGE_IO_MEDAKA()
         RESISTANCE_BLAST(STAGE_IO_MEDAKA.out.consensus)
 
+    } else if (stage == 'aggregate_qc') {
+        // Stage 7: QUAST + software-version manifest + MultiQC
+        // Reads consensus from published 03_medaka_consensus/; scans the full
+        // outdir so all prior stage outputs are included in the MultiQC report.
+        STAGE_IO_CONSENSUS()
+        AGGREGATE_QC(
+            STAGE_IO_CONSENSUS.out.consensus,
+            Channel.of(file(params.outdir)),
+            Channel.empty()
+        )
+
     } else {
         // Full end-to-end pipeline (stage == 'all' or unrecognised)
         if (stage != 'all') {
@@ -120,5 +133,19 @@ workflow {
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
         // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
         RESISTANCE_BLAST(POLISH_CONSENSUS.out.consensus_renamed)
+
+        // Stage 7: QUAST on consensus + MultiQC over all QC outputs
+        def ch_all_versions = READ_QC.out.versions
+            .mix(MAP_QC.out.versions)
+            .mix(ASSEMBLY.out.versions)
+            .mix(POLISH_CONSENSUS.out.versions)
+            .mix(VARIANT.out.versions)
+            .mix(RESISTANCE_BLAST.out.versions)
+
+        def ch_qc_files = READ_QC.out.nanostat.map  { meta, d -> d }
+            .mix(MAP_QC.out.qualimap.map             { meta, f -> f })
+            .mix(ASSEMBLY.out.info.map               { meta, f -> f })
+
+        AGGREGATE_QC(POLISH_CONSENSUS.out.consensus, ch_qc_files, ch_all_versions)
     }
 }
