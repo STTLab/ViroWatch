@@ -2,6 +2,9 @@ process FLYE {
     tag "$meta.id"
     label 'process_high'
 
+    // Samples with too few reads to assemble are skipped (matching legacy behaviour)
+    errorStrategy 'ignore'
+
     conda "${projectDir}/envs/assemblers.yaml"
     container "quay.io/biocontainers/flye:2.9.6--py312h5e9d817_0"
 

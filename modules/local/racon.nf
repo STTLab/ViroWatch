@@ -14,10 +14,11 @@ process RACON {
     tuple val(meta), path(assembly), path(reads)
 
     output:
-    tuple val(meta), path("racon_iter_1.fa"), emit: iter1
-    tuple val(meta), path("racon_iter_2.fa"), emit: iter2
-    tuple val(meta), path("racon_iter_3.fa"), emit: iter3
     tuple val(meta), path("final_polished.fa"), emit: consensus
+    // Intermediate polishing rounds published to 02_racon/ but not consumed downstream
+    tuple val(meta), path("racon_iter_1.fa")
+    tuple val(meta), path("racon_iter_2.fa")
+    tuple val(meta), path("racon_iter_3.fa")
     path "overlap_iter_*.paf",                  emit: overlaps
     path "versions.yml",                        emit: versions
 

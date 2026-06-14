@@ -35,8 +35,13 @@ def mappingRefChannel() {
 // Build the per-reference channel from params.references for the variant fan-out.
 // Each element: [[id, snpeff_db], ref_fasta]
 def refsChannel() {
-    Channel.fromList(params.references)
-        .filter { ref -> ref.fasta != null }
+    def refs = params.references.findAll { ref -> ref.fasta != null }
+    if (refs.isEmpty()) {
+        log.warn "[ViroWatch] variant stage: no reference fasta paths are configured — " +
+                 "VARIANT will produce no output. " +
+                 "Set params.references[*].fasta in conf/references.config (or a site profile)."
+    }
+    Channel.fromList(refs)
         .map { ref ->
             [
                 [id: ref.id, snpeff_db: ref.snpeff_db],
@@ -113,6 +118,7 @@ workflow {
 
         // Stages 5 & 6 run in parallel — both consume medaka consensus
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
-        RESISTANCE_BLAST(POLISH_CONSENSUS.out.consensus)
+        // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
+        RESISTANCE_BLAST(POLISH_CONSENSUS.out.consensus_renamed)
     }
 }

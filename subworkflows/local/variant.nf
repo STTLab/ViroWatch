@@ -1,18 +1,20 @@
 include { MEDAKA_VARIANT  } from '../../modules/local/medaka_variant'
+include { BCFTOOLS_PREP   } from '../../modules/local/bcftools_prep'
 include { SNPEFF          } from '../../modules/local/snpeff'
 include { ANNOTATE_GENES  } from '../../modules/local/annotate_genes'
 
 // Per-reference fan-out: for every (sample × reference) pair, call variants,
-// annotate with SnpEff, then inject INFO/GENE and produce a compressed VCF.
+// prepare the VCF (reheader + fill-tags), annotate with SnpEff, then inject
+// INFO/GENE and produce a bgzip-compressed VCF with .gzi index.
 //
 // ch_filtered_fq: [meta, path(filtered.fq.gz)]     meta = {id: <sample>}
 // ch_refs:        [[ref_meta, path(ref_fasta)]]     built from params.references
-// snpeff_config:  path to SnpEff.config file
+//                 ref_meta = {id, snpeff_db}
 
 workflow VARIANT {
     take:
     ch_filtered_fq  // channel: [meta, filtered_fq]
-    ch_refs         // channel: [ref_meta, ref_fasta]  ref_meta = {id, snpeff_db}
+    ch_refs         // channel: [ref_meta, ref_fasta]
 
     main:
     ch_versions = Channel.empty()
@@ -32,9 +34,13 @@ workflow VARIANT {
     MEDAKA_VARIANT(ch_variant_input)
     ch_versions = ch_versions.mix(MEDAKA_VARIANT.out.versions.first())
 
-    // SnpEff config file — pass as a path so it lands in the work dir
+    // Reheader + fill tags (bcftools container) before SnpEff annotation
+    BCFTOOLS_PREP(MEDAKA_VARIANT.out.vcf)
+    ch_versions = ch_versions.mix(BCFTOOLS_PREP.out.versions.first())
+
+    // SnpEff annotation (snpEff container) — receives plain VCF from BCFTOOLS_PREP
     def cfg = params.snpeff_config ? file(params.snpeff_config) : file('NO_SNPEFF_CONFIG')
-    SNPEFF(MEDAKA_VARIANT.out.vcf, cfg)
+    SNPEFF(BCFTOOLS_PREP.out.vcf, cfg)
     ch_versions = ch_versions.mix(SNPEFF.out.versions.first())
 
     ANNOTATE_GENES(SNPEFF.out.vcf)

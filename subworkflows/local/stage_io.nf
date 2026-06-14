@@ -56,13 +56,14 @@ workflow STAGE_IO_ASSEMBLY {
     assembly = ch_assembly
 }
 
-// ── Medaka consensus from outdir → [meta, consensus_fasta] ───────────────────
-// Finds: <outdir>/<SID>/03_medaka_consensus/consensus.fasta
+// ── Medaka consensus (contig-renamed) from outdir → [meta, renamed_fasta] ────
+// Finds: <outdir>/<SID>/03_medaka_consensus/consensus.contig_renamed.fa
+// Use the contig-renamed file so BLAST/sierrapy hits carry the sample prefix.
 
 workflow STAGE_IO_MEDAKA {
     main:
     Channel
-        .fromPath("${params.outdir}/*/03_medaka_consensus/consensus.fasta", checkIfExists: true)
+        .fromPath("${params.outdir}/*/03_medaka_consensus/consensus.contig_renamed.fa", checkIfExists: true)
         .map { fa ->
             def meta = [id: fa.parent.parent.name]
             [meta, fa]
