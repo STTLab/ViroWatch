@@ -1,0 +1,60 @@
+nf_core_version: "4.0.2"
+repository_type: pipeline
+lint:
+  # Community pipeline — suppress checks that require official nf-core infrastructure
+  files_exist:
+    # Official nf-core CI / docs files we don't maintain
+    - CITATIONS.md
+    - CODE_OF_CONDUCT.md
+    - CHANGELOG.md
+    - .gitattributes
+    - .prettierignore
+    - .prettierrc.yml
+    - .github/.dockstore.yml
+    - .github/CONTRIBUTING.md
+    - .github/ISSUE_TEMPLATE/bug_report.yml
+    - .github/ISSUE_TEMPLATE/feature_request.yml
+    - .github/ISSUE_TEMPLATE/config.yml
+    - .github/PULL_REQUEST_TEMPLATE.md
+    - .github/actions/get-shards/action.yml
+    - .github/actions/nf-test/action.yml
+    - .github/workflows/branch.yml
+    - .github/workflows/linting.yml
+    - .github/workflows/linting_comment.yml
+    - .github/workflows/nf-test.yml
+    - .github/workflows/awsfulltest.yml
+    - .github/workflows/awstest.yml
+    - .github/workflows/ci.yml
+    - .github/workflows/release-announcements.yml
+    # nf-core brand assets
+    - assets/multiqc_config.yml
+    - assets/email_template.html
+    - assets/email_template.txt
+    - assets/sendmail_template.txt
+    - assets/nf-core-virowatch-hiv_logo_light.png
+    # iGenomes (not used)
+    - conf/igenomes.config
+    # Full-data test config (deferred)
+    - conf/test_full.config
+    # nf-core doc stubs
+    - docs/CONTRIBUTING.md
+    - docs/images/nf-core-virowatch-hiv_logo_light.png
+    - docs/images/nf-core-virowatch-hiv_logo_dark.png
+    - docs/output.md
+    - docs/README.md
+    # nf-test files (Phase 5)
+    - nf-test.config
+    - tests/default.nf.test
+  files_unchanged: false
+  nextflow_config: false
+  template_strings: false
+  nf_test_content: false
+  actions_nf_test: false
+  actions_awstest: false
+  actions_schema_validation: false
+  pipeline_name_conventions: false
+  readme: false
+  rocrate_readme_sync: false
+  multiqc_config: false
+  nfcore_yml: false
+  container_configs: false
