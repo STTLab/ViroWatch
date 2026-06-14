@@ -77,6 +77,11 @@
                     "type": "string",
                     "format": "file-path",
                     "description": "Path to custom SnpEff config file for variant annotation (leave null to use the bundled default)"
+                },
+                "snpeff_datadir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Path to SnpEff data directory containing pre-built databases. Must be set when snpeff_config points to a config without data.dir defined."
                 }
             }
         },
