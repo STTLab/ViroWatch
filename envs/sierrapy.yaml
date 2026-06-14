@@ -1,0 +1,8 @@
+name: sierrapy
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - sierrapy=0.4.3
+  - gql=3.5.3

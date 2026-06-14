@@ -1,0 +1,8 @@
+name: medaka
+channels:
+  - nanoporetech
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - medaka=2.1.1

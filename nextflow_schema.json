@@ -1,0 +1,90 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/STTLab/virowatch-hiv/main/nextflow_schema.json",
+    "title": "ViroWatch-HIV pipeline parameters",
+    "description": "HIV-1 ONT surveillance pipeline (Nextflow DSL2 / nf-core)",
+    "type": "object",
+    "$defs": {
+        "input_output_options": {
+            "title": "Input / output options",
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Path to samplesheet CSV (columns: sample, fastq[, patient_id, specimen_id])",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Output directory. Per-sample results are published under <outdir>/<sample>/",
+                    "default": "./results",
+                    "fa_icon": "fas fa-folder-open"
+                },
+                "publish_dir_mode": {
+                    "type": "string",
+                    "default": "copy",
+                    "enum": ["symlink", "rellink", "link", "copy", "copyNoFollow", "move"],
+                    "description": "Nextflow publishDir mode"
+                }
+            },
+            "required": ["input"]
+        },
+        "reference_options": {
+            "title": "Reference sequence options",
+            "type": "object",
+            "properties": {
+                "mapping_reference": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "FASTA for the primary mapping / QC reference (CRF01_AE, AF164485.1)"
+                },
+                "mapping_reference_gff": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "GFF3 annotation for the mapping reference (used by qualimap + quast)"
+                }
+            }
+        },
+        "tool_params": {
+            "title": "Tool parameters",
+            "type": "object",
+            "properties": {
+                "medaka_model": {
+                    "type": "string",
+                    "default": "r1041_e82_400bps_sup_v5.2.0",
+                    "description": "Medaka basecalling model (must match the basecaller used)"
+                }
+            }
+        },
+        "max_job_request_options": {
+            "title": "Max job request options",
+            "type": "object",
+            "description": "Override these to set upper limits for per-process resource requests",
+            "properties": {
+                "max_cpus": {
+                    "type": "integer",
+                    "default": 32,
+                    "description": "Maximum CPUs per process"
+                },
+                "max_memory": {
+                    "type": "string",
+                    "default": "128.GB",
+                    "description": "Maximum memory per process"
+                },
+                "max_time": {
+                    "type": "string",
+                    "default": "240.h",
+                    "description": "Maximum walltime per process"
+                }
+            }
+        }
+    },
+    "allOf": [
+        { "$ref": "#/$defs/input_output_options"    },
+        { "$ref": "#/$defs/reference_options"       },
+        { "$ref": "#/$defs/tool_params"             },
+        { "$ref": "#/$defs/max_job_request_options" }
+    ]
+}
