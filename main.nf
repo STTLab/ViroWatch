@@ -9,7 +9,7 @@ include { MAP_QC           } from './subworkflows/local/map_qc'
 include { ASSEMBLY         } from './subworkflows/local/assembly'
 include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
 include { VARIANT          } from './subworkflows/local/variant'
-include { RESISTANCE_BLAST } from './subworkflows/local/resistance_blast'
+include { SEQUENCE_ANALYSES } from './subworkflows/local/sequence_analyses'
 include { AGGREGATE_QC     } from './subworkflows/local/aggregate_qc'
 include {
     SAMPLESHEET_TO_CHANNEL
@@ -98,10 +98,10 @@ workflow {
         STAGE_IO_FILTERED_FQ()
         VARIANT(STAGE_IO_FILTERED_FQ.out.reads, refsChannel())
 
-    } else if (stage == 'resistance_blast') {
+    } else if (stage == 'sequence_analyses') {
         // Stage 6: Stanford HIVDR (sierrapy) + BLAST (core_nt + los_alamos)
         STAGE_IO_MEDAKA()
-        RESISTANCE_BLAST(STAGE_IO_MEDAKA.out.consensus)
+        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out.consensus)
 
     } else if (stage == 'aggregate_qc') {
         // Stage 7: QUAST + software-version manifest + MultiQC
@@ -132,7 +132,7 @@ workflow {
         // Stages 5 & 6 run in parallel — both consume medaka consensus
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
         // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
-        RESISTANCE_BLAST(POLISH_CONSENSUS.out.consensus_renamed)
+        SEQUENCE_ANALYSES(POLISH_CONSENSUS.out.consensus_renamed)
 
         // Stage 7: QUAST on consensus + MultiQC over all QC outputs
         def ch_all_versions = READ_QC.out.versions
@@ -140,7 +140,7 @@ workflow {
             .mix(ASSEMBLY.out.versions)
             .mix(POLISH_CONSENSUS.out.versions)
             .mix(VARIANT.out.versions)
-            .mix(RESISTANCE_BLAST.out.versions)
+            .mix(SEQUENCE_ANALYSES.out.versions)
 
         def ch_qc_files = READ_QC.out.nanostat.map  { meta, d -> d }
             .mix(MAP_QC.out.qualimap.map             { meta, f -> f })

@@ -59,7 +59,7 @@ ViroWatch/
 │   ├── assembly.nf              # Phase 1
 │   ├── polish_consensus.nf      # Phase 1
 │   ├── variant.nf               # Phase 2  (per-ref fan-out)
-│   ├── resistance_blast.nf      # Phase 2
+│   ├── sequence_analyses.nf      # Phase 2
 │   └── stage_io.nf              # Phase 1  (disk-based channel rebuild for --stage mode)
 ├── envs/                        # 6 lean conda yamls (qc_tools, assemblers, medaka, blast, sierrapy, variants)
 ├── legacy/                      # original bash scripts (behavioural reference only)
@@ -106,7 +106,7 @@ Nextflow 26 removed the `-entry` flag. Stages are selected via `params.stage`:
 | `assembly` | FLYE | `outdir/*/*.filtered.fq.gz` | `01_flye/` |
 | `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS | filtered_fq + `01_flye/assembly.fasta` | `02_racon/`, `03_medaka_consensus/` |
 | `variant` | MEDAKA_VARIANT ×ref → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
-| `resistance_blast` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.fasta` | `sierrapy_result.0.json`, `05_blast/` |
+| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.fasta` | `sierrapy_result.0.json`, `05_blast/` |
 | `all` (default) | all of the above in one run | `--input` samplesheet | everything above |
 
 **Airflow invocation:**
@@ -116,7 +116,7 @@ nextflow run . --stage map_qc           --outdir <outdir> -resume
 nextflow run . --stage assembly         --outdir <outdir> -resume
 nextflow run . --stage polish_consensus --outdir <outdir> -resume
 nextflow run . --stage variant          --outdir <outdir> -resume
-nextflow run . --stage resistance_blast --outdir <outdir> -resume
+nextflow run . --stage sequence_analyses --outdir <outdir> -resume
 ```
 
 Stages communicate through the published `0N_` files on disk (`stage_io.nf` rebuilds input
@@ -185,7 +185,7 @@ docker/singularity profiles:
 | Phase | Status | Scope |
 |---|---|---|
 | **1** | **COMPLETE** | Scaffold + read_qc + map_qc + assembly + polish_consensus; `-stub-run` green; 0N_ layout verified |
-| **2** | **COMPLETE** | `variant` (MEDAKA_VARIANT → SNPEFF → ANNOTATE_GENES per-ref fan-out) + `resistance_blast` (SIERRAPY + BLASTN TSV+JSON) |
+| **2** | **COMPLETE** | `variant` (MEDAKA_VARIANT → SNPEFF → ANNOTATE_GENES per-ref fan-out) + `sequence_analyses` (SIERRAPY + BLASTN TSV+JSON) |
 | **3** | not started | `aggregate_qc` (QUAST + MULTIQC + `versions.yml`); NF report/timeline/dag |
 | **4** | not started | `airflow/virowatch_hiv_dag.py` template (one `BashOperator` per `--stage`) |
 | **5** | not started | Docs refresh; `nf-core lint`; `nf-test` per module; CI (GitHub Actions) |
@@ -240,7 +240,7 @@ A high-effort code review of the Phase 1–2 implementation produced the followi
 4. **Unused RACON outputs** → Named `emit:` dropped from `racon_iter_{1,2,3}.fa` outputs; 
    `consensus.contig_renamed.fa` wired as input to `RESISTANCE_BLAST` in `main.nf` (sample-prefixed
    contig IDs flow into BLAST/sierrapy hits); `stage_io.nf` glob updated to match.
-5. **BLASTN sequential DBs** → `BLASTN` refactored to single-DB process; `resistance_blast.nf`
+5. **BLASTN sequential DBs** → `BLASTN` refactored to single-DB process; `sequence_analyses.nf`
    fans out via `ch_consensus.combine(ch_dbs)`, so `core_nt` and `los_alamos` run as independent
    parallel Nextflow tasks, each carrying `{db_id, db, tsv_fmt}` in meta.
 

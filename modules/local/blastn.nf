@@ -1,6 +1,6 @@
 // Runs megablast against a single database and emits TSV (outfmt 7) and
 // JSON (outfmt 15).  Called once per database via a fan-out in the
-// resistance_blast subworkflow so core_nt and los_alamos run in parallel.
+// sequence_analyses subworkflow so core_nt and los_alamos run in parallel.
 //
 // meta must contain: id (sample), db_id (database label), db (db path),
 //                    tsv_fmt (outfmt 7 field list).

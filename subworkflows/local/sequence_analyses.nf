@@ -1,13 +1,13 @@
 include { SIERRAPY } from '../../modules/local/sierrapy'
 include { BLASTN   } from '../../modules/local/blastn'
 
-// Runs SIERRAPY and BLASTN independently against the medaka consensus.
-// BLASTN fans out over a two-element db channel so core_nt and los_alamos
-// run as separate parallel tasks rather than sequentially in one process.
+// Drug resistance profiling (SIERRAPY → Stanford HIVDB) and sequence
+// identification (BLASTN → core_nt + los_alamos), both run in parallel
+// against the medaka consensus.
 //
 // ch_consensus: [meta, path(consensus.contig_renamed.fa)]  meta = {id: <sample>}
 
-workflow RESISTANCE_BLAST {
+workflow SEQUENCE_ANALYSES {
     take:
     ch_consensus  // channel: [meta, consensus.contig_renamed.fa]
 
