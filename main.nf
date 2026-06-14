@@ -1,0 +1,118 @@
+#!/usr/bin/env nextflow
+
+nextflow.enable.dsl = 2
+
+// ── Imports ───────────────────────────────────────────────────────────────────
+
+include { READ_QC          } from './subworkflows/local/read_qc'
+include { MAP_QC           } from './subworkflows/local/map_qc'
+include { ASSEMBLY         } from './subworkflows/local/assembly'
+include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
+include { VARIANT          } from './subworkflows/local/variant'
+include { RESISTANCE_BLAST } from './subworkflows/local/resistance_blast'
+include {
+    SAMPLESHEET_TO_CHANNEL
+    STAGE_IO_FILTERED_FQ
+    STAGE_IO_ASSEMBLY
+    STAGE_IO_MEDAKA
+} from './subworkflows/local/stage_io'
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+def mappingRefChannel() {
+    if (!params.mapping_reference)
+        error "params.mapping_reference is required for the map_qc stage. " +
+              "Pass --mapping_reference <path> or set it in nextflow.config."
+    if (!params.mapping_reference_gff)
+        error "params.mapping_reference_gff is required for the map_qc stage. " +
+              "Pass --mapping_reference_gff <path> or set it in nextflow.config."
+    return Channel.of([
+        file(params.mapping_reference,     checkIfExists: true),
+        file(params.mapping_reference_gff, checkIfExists: true)
+    ])
+}
+
+// Build the per-reference channel from params.references for the variant fan-out.
+// Each element: [[id, snpeff_db], ref_fasta]
+def refsChannel() {
+    Channel.fromList(params.references)
+        .filter { ref -> ref.fasta != null }
+        .map { ref ->
+            [
+                [id: ref.id, snpeff_db: ref.snpeff_db],
+                file(ref.fasta, checkIfExists: false)
+            ]
+        }
+}
+
+// ── Entry workflow ────────────────────────────────────────────────────────────
+// Use --stage <name> to run a single stage (for Airflow --resume mode).
+// Default (params.stage = 'all') chains all four stages in one run.
+//
+// Airflow invocations:
+//   nextflow run . --stage read_qc         --outdir <outdir> -resume
+//   nextflow run . --stage map_qc          --outdir <outdir> -resume
+//   nextflow run . --stage assembly        --outdir <outdir> -resume
+//   nextflow run . --stage polish_consensus --outdir <outdir> -resume
+//
+// End-to-end / CI:
+//   nextflow run . -profile test,docker    (no --stage)
+
+workflow {
+
+    def stage = params.stage ?: 'all'
+
+    if (stage == 'read_qc') {
+        // Stage 1: deduplicate → quality filter → NanoStat QC
+        SAMPLESHEET_TO_CHANNEL()
+        READ_QC(SAMPLESHEET_TO_CHANNEL.out.reads)
+
+    } else if (stage == 'map_qc') {
+        // Stage 2: map to reference → sorted BAM → qualimap
+        STAGE_IO_FILTERED_FQ()
+        MAP_QC(STAGE_IO_FILTERED_FQ.out.reads, mappingRefChannel())
+
+    } else if (stage == 'assembly') {
+        // Stage 3: de novo assembly (Flye)
+        STAGE_IO_FILTERED_FQ()
+        ASSEMBLY(STAGE_IO_FILTERED_FQ.out.reads)
+
+    } else if (stage == 'polish_consensus') {
+        // Stage 4: Racon ×3 → Medaka consensus
+        STAGE_IO_FILTERED_FQ()
+        STAGE_IO_ASSEMBLY()
+        POLISH_CONSENSUS(
+            STAGE_IO_ASSEMBLY.out.assembly,
+            STAGE_IO_FILTERED_FQ.out.reads
+        )
+
+    } else if (stage == 'variant') {
+        // Stage 5: per-reference variant calling + SnpEff annotation
+        STAGE_IO_FILTERED_FQ()
+        VARIANT(STAGE_IO_FILTERED_FQ.out.reads, refsChannel())
+
+    } else if (stage == 'resistance_blast') {
+        // Stage 6: Stanford HIVDR (sierrapy) + BLAST (core_nt + los_alamos)
+        STAGE_IO_MEDAKA()
+        RESISTANCE_BLAST(STAGE_IO_MEDAKA.out.consensus)
+
+    } else {
+        // Full end-to-end pipeline (stage == 'all' or unrecognised)
+        if (stage != 'all') {
+            log.warn "Unknown --stage value '${stage}'; running full pipeline."
+        }
+
+        SAMPLESHEET_TO_CHANNEL()
+        READ_QC(SAMPLESHEET_TO_CHANNEL.out.reads)
+
+        // Stages 2 & 3 run in parallel — both consume filtered_fq
+        MAP_QC(READ_QC.out.filtered_fq, mappingRefChannel())
+        ASSEMBLY(READ_QC.out.filtered_fq)
+
+        POLISH_CONSENSUS(ASSEMBLY.out.assembly, READ_QC.out.filtered_fq)
+
+        // Stages 5 & 6 run in parallel — both consume medaka consensus
+        VARIANT(READ_QC.out.filtered_fq, refsChannel())
+        RESISTANCE_BLAST(POLISH_CONSENSUS.out.consensus)
+    }
+}
