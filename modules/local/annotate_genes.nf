@@ -49,8 +49,8 @@ process ANNOTATE_GENES {
         ${vcf} \\
         -Oz -o medaka.annotated.vcf.gz
 
-    # Create random-access index (.gzi)
-    bgzip --index medaka.annotated.vcf.gz
+    # Create random-access index (.gzi) for the already-bgzipped output
+    bgzip -r medaka.annotated.vcf.gz
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

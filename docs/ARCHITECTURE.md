@@ -209,6 +209,47 @@ docker/singularity profiles:
 
 ---
 
+## Known issues & review findings (2026-06-14)
+
+A high-effort code review of the Phase 1–2 implementation produced the following. The
+`-stub-run` topology check stays green (16/16) after the fixes.
+
+**Applied:**
+
+- **`annotate_genes.nf`** — `.gzi` index now created with `bgzip -r` (was `bgzip --index`,
+  which cannot re-index an already-BGZF file → the declared output would never appear).
+- **`snpeff.nf`** — `bcftools +fill-tags` now emits VCF (`-Ov tagged.vcf`); SnpEff cannot read
+  the binary BCF the previous `-Ob` produced.
+- **`map_qc.nf`** — simplified: the single mapping reference is materialised once
+  (`ch_mapping_ref.first()`) and passed to both `MINIMAP2_ALIGN` and `QUALIMAP_BAMQC`, replacing
+  a `combine` + identity-`map` + double-`.first()` pattern. No behavioural change.
+- **`stage_io.nf`** — removed dead `STAGE_IO_RACON` (never imported; not a `--stage`).
+- **Modules** — `ext.args` fallbacks reduced to `?: ''` so `conf/modules.config` is the single
+  source of truth (chopper/flye/minimap2/medaka).
+
+**Open (need a decision — none block `-stub-run`, all bite a real docker/singularity run):**
+
+1. **Container coverage.** `SNPEFF` / `ANNOTATE_GENES` declare a **bcftools-only** container but
+   invoke `snpEff` (and `bgzip`/`tabix`). Under `-profile docker/singularity` the conda env is
+   ignored → command-not-found. Fix the `container` to bundle snpeff+bcftools+htslib, or restrict
+   these processes to the `conda` profile.
+2. **Variant stage no-op in stock config.** `conf/references.config` ships `fasta: null`, so
+   `main.nf::refsChannel()` filters every reference out and `VARIANT` runs nothing — silently —
+   outside `-profile test`. Supply real fasta paths or warn on an empty channel.
+3. **No-contig samples hard-fail.** The legacy script skipped samples where Flye produced no
+   assembly; `flye.nf` now errors the task. Decide a policy (`errorStrategy 'ignore'` / optional
+   output + downstream guard).
+4. **Unused RACON outputs.** `racon_iter_{1,2,3}.fa` and `consensus.contig_renamed.fa` are emitted
+   but never consumed; SIERRAPY/BLASTN use the un-renamed `consensus.fasta`, so their hits carry
+   generic `contig_N` IDs rather than `<SID>_contig_N`. Wire the renamed file in or drop the emits.
+5. **BLASTN runs both DBs sequentially** in one process — optionally fan out over a db channel.
+
+> **Confirmed-correct (do not change):** `medaka_variant` (valid in medaka 2.1.1, produces
+> `medaka.annotated.vcf` + `calls_to_ref.bam`); sierrapy `<name>.0.json` suffix (0.4.3 sharding);
+> SnpEff `snpEff_summary.genes.txt` genes file (`-htmlStats` parsed last sets the basename).
+
+---
+
 ## Verification
 
 ```bash

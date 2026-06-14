@@ -16,7 +16,7 @@ process CHOPPER {
     task.ext.when == null || task.ext.when
 
     script:
-    def args   = task.ext.args   ?: "-q ${params.chopper.q} --minlength ${params.chopper.minlength} --maxlength ${params.chopper.maxlength}"
+    def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     chopper \\

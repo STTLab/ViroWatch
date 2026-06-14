@@ -24,7 +24,7 @@ process MINIMAP2_ALIGN {
     task.ext.when == null || task.ext.when
 
     script:
-    def args   = task.ext.args   ?: '-ax map-ont'
+    def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     minimap2 \\

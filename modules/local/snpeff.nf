@@ -32,8 +32,8 @@ process SNPEFF {
     printf '%s\\n' "${sample_id}" > sample_names.txt
     bcftools reheader -s sample_names.txt -o reheadered.vcf ${vcf}
 
-    # Add INFO/END and INFO/TYPE tags
-    bcftools +fill-tags -Ob -o tagged.bcf reheadered.vcf -- -t INFO/END,INFO/TYPE
+    # Add INFO/END and INFO/TYPE tags (VCF output — SnpEff cannot read binary BCF)
+    bcftools +fill-tags -Ov -o tagged.vcf reheadered.vcf -- -t INFO/END,INFO/TYPE
 
     # SnpEff annotation
     snpEff ann \\
@@ -42,7 +42,7 @@ process SNPEFF {
         -csvStats snpeff.stats.csv \\
         -htmlStats snpEff_summary.html \\
         ${args} \\
-        tagged.bcf > annotated.vcf
+        tagged.vcf > annotated.vcf
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

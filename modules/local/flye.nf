@@ -18,7 +18,7 @@ process FLYE {
     task.ext.when == null || task.ext.when
 
     script:
-    def args   = task.ext.args   ?: '--nano-hq --meta'
+    def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     flye \\

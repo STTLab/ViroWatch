@@ -56,23 +56,6 @@ workflow STAGE_IO_ASSEMBLY {
     assembly = ch_assembly
 }
 
-// ── Racon consensus from outdir → [meta, final_polished.fa] ──────────────────
-// Finds: <outdir>/<SID>/02_racon/final_polished.fa
-
-workflow STAGE_IO_RACON {
-    main:
-    Channel
-        .fromPath("${params.outdir}/*/02_racon/final_polished.fa", checkIfExists: true)
-        .map { fa ->
-            def meta = [id: fa.parent.parent.name]
-            [meta, fa]
-        }
-        .set { ch_racon }
-
-    emit:
-    consensus = ch_racon
-}
-
 // ── Medaka consensus from outdir → [meta, consensus_fasta] ───────────────────
 // Finds: <outdir>/<SID>/03_medaka_consensus/consensus.fasta
 

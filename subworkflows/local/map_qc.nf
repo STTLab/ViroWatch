@@ -9,24 +9,17 @@ workflow MAP_QC {
     main:
     ch_versions = Channel.empty()
 
-    // Combine each sample's reads with the (single) mapping reference
-    ch_align_input = ch_filtered_fq.combine(ch_mapping_ref)
-        .map { meta, fq, ref_fa, ref_gff -> [meta, fq, ref_fa, ref_gff] }
+    // Single mapping reference reused across every sample
+    ch_ref = ch_mapping_ref.first()
 
     // minimap2 → samtools sort/index/stats
-    MINIMAP2_ALIGN(
-        ch_align_input.map { meta, fq, ref_fa, ref_gff -> [meta, fq] },
-        ch_align_input.map { meta, fq, ref_fa, ref_gff -> [ref_fa, ref_gff] }.first()
-    )
+    MINIMAP2_ALIGN(ch_filtered_fq, ch_ref)
     ch_versions = ch_versions.mix(MINIMAP2_ALIGN.out.versions)
 
     // Merge BAM + BAI into one tuple for qualimap input
     ch_bam_bai = MINIMAP2_ALIGN.out.bam.join(MINIMAP2_ALIGN.out.bai)
 
-    QUALIMAP_BAMQC(
-        ch_bam_bai,
-        ch_align_input.map { meta, fq, ref_fa, ref_gff -> [ref_fa, ref_gff] }.first()
-    )
+    QUALIMAP_BAMQC(ch_bam_bai, ch_ref)
     ch_versions = ch_versions.mix(QUALIMAP_BAMQC.out.versions)
 
     emit:

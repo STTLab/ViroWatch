@@ -20,7 +20,7 @@ process MEDAKA_CONSENSUS {
     task.ext.when == null || task.ext.when
 
     script:
-    def args   = task.ext.args   ?: "-m ${params.medaka_model}"
+    def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     medaka_consensus \\
