@@ -4,11 +4,31 @@
 
 ### Added
 
-- Full Nextflow DSL2 / nf-core pipeline (Phases 1–4)
-- **Phase 1:** `read_qc` (SeqKit → Chopper → NanoStat), `map_qc` (Minimap2 → Qualimap), `assembly` (Flye), `polish_consensus` (Racon ×3 → Medaka)
-- **Phase 2:** `variant` (Medaka-variant → bcftools → SnpEff per-reference fan-out), `sequence_analyses` (SierraPy Stanford HIVDB + BLASTN)
-- **Phase 3:** `aggregate_qc` (QUAST + MultiQC + software versions manifest)
+- Full Nextflow DSL2 / nf-core pipeline (Phases 1–5)
+- **Phase 1:** `read_qc` (SeqKit rmdup → Chopper → NanoStat), `map_qc` (Minimap2 → Qualimap BamQC), `assembly` (Flye meta-HQ), `polish_consensus` (Racon ×3 → Medaka)
+- **Phase 2:** `variant` (Medaka-variant → BCFTOOLS_PREP → SnpEff per-reference fan-out), `sequence_analyses` (SierraPy Stanford HIVDB + BLASTN single-DB parallel)
+- **Phase 3:** `aggregate_qc` (QUAST + MultiQC + software versions manifest); stub-run 22/22 green
 - **Phase 4:** Airflow DAG (`airflow/virowatch_hiv_dag.py`) — one `BashOperator` per stage with proper parallelism and `-resume`
+- **Phase 5:** nf-core lint clean (0 failures, 133 passed); e2e validated with 5 real ONT HIV-1 samples; `site` profile for pre-built micromamba environments; resource labels right-sized for viral genomes
 - `--stage` dispatch (replaces deprecated `-entry`); Airflow uses `--stage <name>`
 - Per-sample output layout `0N_` stable contract for `nosograph-py` ingestion
-- nf-core lint configuration (`.nf-core.yml`)
+- nf-core lint configuration (`.nf-core.yml`) suppressing community-pipeline-only infrastructure checks
+- `conf/site.config` mapping all 16 processes to pre-built micromamba environments
+
+### Fixed
+
+- **Flye argparse:** `--nano-hq` hardcoded before `${reads}` in `modules/local/flye.nf`; argparse requires reads immediately after the read-type flag — placing `--meta` between them triggered "expected at least one argument"
+- **SierraPy output filename:** actual output is `sierrapy_result.0json` (no dot before `json`); SierraPy's `os.path.splitext` on a prefix without extension sets `ext='json'` (no leading dot), producing `<prefix>.<idx>json`
+- **Micromamba activation:** `conda.useMicromamba = true` in `site` and `mamba` profiles — `useMamba` calls the `mamba` binary which is not installed
+- **Flye OOM:** `process_high` memory label reduced from 72 GB to 24 GB; `process_medium` from 36 GB to 12 GB — generic nf-core defaults sized for eukaryotes far exceeded available RAM for a 5-sample HIV-1 run on a workstation; `maxForks = 1` added to FLYE to serialize CPU-intensive assembly
+- **bgzip reindex:** `bgzip --index` → `bgzip -r` in `annotate_genes.nf` (cannot re-index an existing BGZF file with `--index`)
+- **SnpEff BCF input:** `bcftools +fill-tags` emits `-Ov` (plaintext VCF) for SnpEff; binary BCF (`-Ob`) caused SnpEff to crash
+- **Container coverage:** `SNPEFF`/`ANNOTATE_GENES` split from a problematic combined process into `BCFTOOLS_PREP` (bcftools Wave container) + `SNPEFF` (snpEff container); one tool per process
+- **Variant stage silent no-op:** `refsChannel()` now emits `log.warn` when the references list has no non-null fasta entries
+- **No-contig samples hard-fail:** `errorStrategy 'ignore'` added to FLYE to match legacy bash skip behaviour for samples with insufficient reads
+
+### Changed
+
+- `conf/base.config` resource labels right-sized for viral genome workloads (HIV-1 ~10 kb)
+- `modules/local/flye.nf` — `--nano-hq` hardcoded before reads; `--meta` moved to `ext.args` only
+- `lib/Utils.groovy` removed (unused; nf-core 4.x lint requires removal)

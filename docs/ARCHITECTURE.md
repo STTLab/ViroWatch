@@ -1,7 +1,8 @@
 # ViroWatch-HIV — Architecture
 
-> **Status (2026-06-14):** Phases 1–3 complete. Pipeline runs `-stub-run` end-to-end (22
-> processes) and per-stage. Phase 4 (Airflow DAG) in progress. See *Phased build plan* for what's next.
+> **Status (2026-06-14):** Phases 1–5 complete. Pipeline runs `-stub-run` end-to-end (22
+> processes) and per-stage; e2e validated with 5 real ONT HIV-1 samples (CRF01_AE); nf-core lint
+> 0 failures (133 passed). See *Phased build plan* below.
 
 ---
 
@@ -111,7 +112,7 @@ Nextflow 26 removed the `-entry` flag. Stages are selected via `params.stage`:
 | `assembly` | FLYE | `outdir/*/*.filtered.fq.gz` | `01_flye/` |
 | `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS | filtered_fq + `01_flye/assembly.fasta` | `02_racon/`, `03_medaka_consensus/` |
 | `variant` | MEDAKA_VARIANT ×ref → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
-| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.contig_renamed.fa` | `sierrapy_result.0.json`, `05_blast/` |
+| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.contig_renamed.fa` | `sierrapy_result.0json`, `05_blast/` |
 | `aggregate_qc` | QUAST + CUSTOM_DUMPSOFTWAREVERSIONS + MULTIQC | `outdir/*/03_medaka_consensus/consensus.fasta` + full outdir scan | `04_quast/`, `multiqc/`, `pipeline_info/` |
 | `all` (default) | all of the above in one run | `--input` samplesheet | everything above |
 
@@ -148,7 +149,7 @@ channels from `params.outdir` globs), not in-memory channels — this is what ma
 | `04_quast/` | QUAST *(Phase 3)* | `report.{txt,tsv,html}` |
 | `05_blast/` | BLAST+ *(Phase 2)* | `medaka_consensus.fa.<db>.blast.{tsv,json}` |
 | `05_medaka_variant/<REF>/` | medaka_variant + SnpEff *(Phase 2)* | `medaka.annotated.vcf.gz` |
-| `sierrapy_result.0.json` | sierrapy (Stanford HIVdb) *(Phase 2)* | HIVDR import source |
+| `sierrapy_result.0json` | sierrapy (Stanford HIVdb) *(Phase 2)* | HIVDR import source |
 
 Run-level outputs (not under `<SID>/`):
 
@@ -187,9 +188,13 @@ docker/singularity profiles:
 |---|---|
 | `qc_tools` | seqkit, chopper, nanostat, qualimap, multiqc, quast |
 | `assemblers` | flye, minimap2, racon, samtools |
-| `medaka` | medaka |
+| `medaka` | medaka, bcftools, snpeff |
 | `blast` | blast+ |
 | `sierrapy` | sierrapy, gql |
+
+For sites with pre-built micromamba environments, use `-profile site`. Edit
+`conf/site.config` to map each process name to its absolute environment path — Nextflow
+accepts an existing prefix directly and skips env creation entirely.
 
 ---
 
@@ -200,8 +205,8 @@ docker/singularity profiles:
 | **1** | **COMPLETE** | Scaffold + read_qc + map_qc + assembly + polish_consensus; `-stub-run` green; 0N_ layout verified |
 | **2** | **COMPLETE** | `variant` (MEDAKA_VARIANT → SNPEFF → ANNOTATE_GENES per-ref fan-out) + `sequence_analyses` (SIERRAPY + BLASTN TSV+JSON) |
 | **3** | **COMPLETE** | `aggregate_qc` (QUAST + MULTIQC + software versions manifest); stub-run 22/22 green |
-| **4** | **IN PROGRESS** | `airflow/virowatch_hiv_dag.py` — one `BashOperator` per `--stage` |
-| **5** | not started | `nf-core lint`; `nf-test` per module; CI (GitHub Actions); retire `legacy/` |
+| **4** | **COMPLETE** | `airflow/virowatch_hiv_dag.py` — one `BashOperator` per `--stage` with parallelism and `-resume` |
+| **5** | **COMPLETE** | nf-core lint 0 failures; e2e validated 5 real samples; resource labels right-sized; `site` profile; runtime bugs fixed (Flye argparse, SierraPy filename, micromamba, memory) |
 
 ---
 
@@ -258,8 +263,35 @@ A high-effort code review of the Phase 1–2 implementation produced the followi
    parallel Nextflow tasks, each carrying `{db_id, db, tsv_fmt}` in meta.
 
 > **Confirmed-correct (do not change):** `medaka_variant` (valid in medaka 2.1.1, produces
-> `medaka.annotated.vcf` + `calls_to_ref.bam`); sierrapy `<name>.0.json` suffix (0.4.3 sharding);
-> SnpEff `snpEff_summary.genes.txt` genes file (`-htmlStats` parsed last sets the basename).
+> `medaka.annotated.vcf` + `calls_to_ref.bam`); sierrapy output is `<name>.0json` — no dot
+> before `json` because `os.path.splitext` on a no-extension prefix sets `ext='json'` (no leading
+> dot), yielding `<prefix>.<idx>json` (confirmed in e2e); SnpEff `snpEff_summary.genes.txt` genes
+> file (`-htmlStats` parsed last sets the basename).
+
+---
+
+## E2E validation (2026-06-14)
+
+Validated with 5 real ONT HIV-1 clinical samples (CRF01_AE subtype) on a single workstation
+using `-profile site` (pre-built micromamba environments).
+
+All stages completed successfully end-to-end:
+
+| Stage | Result |
+|---|---|
+| `read_qc` | 5/5 samples — dedup + filtered reads + NanoStat reports |
+| `map_qc` | 5/5 samples — Qualimap BamQC; coverage 3.5–105× depending on read count |
+| `assembly` (Flye) | 5/5 samples — 1–2 contigs per sample; partial genomes for low-coverage samples |
+| `polish_consensus` | 5/5 samples — 3× Racon + Medaka consensus |
+| `variant` | 10 tasks (5 samples × 2 refs: HXB2 + CRF01_AE) — annotated VCF + SnpEff HTML/CSV |
+| `sequence_analyses` | 5/5 SierraPy (CRF01_AE subtype, 0 DRMs); BLAST run separately |
+| `aggregate_qc` | QUAST + MultiQC report covering all samples |
+
+Runtime bugs found and fixed during this run:
+- Flye `--nano-hq` argparse ordering (reads must immediately follow the flag)
+- SierraPy output filename (`sierrapy_result.0json`, not `.0.json`)
+- Micromamba profile (`conda.useMicromamba`, not `conda.useMamba`)
+- Memory label OOM (`process_high` 72 GB → 24 GB for viral genome workloads)
 
 ---
 

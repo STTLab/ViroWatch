@@ -9,7 +9,7 @@ variant calling and drug-resistance profiling, with aggregated QC reporting.
 ## Prerequisites
 
 - **Nextflow** ≥ 23.10.0 — <https://www.nextflow.io>
-- One of: **conda/mamba**, **Docker**, or **Singularity**
+- One of: **conda/micromamba**, **Docker**, or **Singularity**
 
 Install Nextflow:
 
@@ -36,8 +36,20 @@ Optional columns: `patient_id`, `specimen_id` (propagated to outputs for `nosogr
 nextflow run STTLab/ViroWatch \
   --input samplesheet.csv \
   --outdir results/ \
-  --mapping_reference assets/refs/CRF01_AE.fa \
-  --mapping_reference_gff assets/refs/CRF01_AE.gff \
+  -profile conda \
+  -resume
+```
+
+For variant calling, ensure references are configured in `conf/references.config` (HXB2 and CRF01_AE are pre-configured; edit FASTA paths as needed).
+
+For SnpEff annotation, pass the path to your custom SnpEff data directory:
+
+```bash
+nextflow run STTLab/ViroWatch \
+  --input samplesheet.csv \
+  --outdir results/ \
+  --snpeff_config /path/to/snpEff.config \
+  --snpeff_datadir /path/to/snpeff/data \
   -profile conda \
   -resume
 ```
@@ -46,14 +58,18 @@ nextflow run STTLab/ViroWatch \
 
 | Profile | Description |
 |---|---|
-| `conda` | Conda environments per process (default for development) |
-| `mamba` | Mamba solver for conda environments |
+| `conda` | Conda environments per process (built on first run) |
+| `mamba` | Micromamba solver for conda environments |
+| `site` | Pre-built micromamba environments — skips env creation; paths in `conf/site.config` |
 | `docker` | Docker containers |
 | `singularity` | Singularity/Apptainer containers |
 | `test` | Built-in stub samplesheet for topology checks |
 | `slurm` | Submit all processes to SLURM |
 
 Combine profiles with commas: `-profile test,docker`.
+
+To use pre-built micromamba environments (fastest startup, no env resolution), use
+`-profile site` and edit the env paths in `conf/site.config` to match your installation.
 
 ## Topology smoke-test (no bioinformatics tools required)
 
@@ -90,16 +106,35 @@ stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence
 | `--input` | Samplesheet CSV path | *required* |
 | `--outdir` | Published results directory | `./results` |
 | `--stage` | Stage selector (see above) | `all` |
-| `--mapping_reference` | Primary QC reference FASTA (CRF01_AE) | *required for map_qc* |
-| `--mapping_reference_gff` | GFF3 annotation for the mapping reference | *required for map_qc* |
+| `--mapping_reference` | QC mapping reference FASTA (CRF01_AE) | `null` |
+| `--mapping_reference_gff` | GFF3 annotation for the mapping reference | `null` |
 | `--medaka_model` | Medaka basecalling model string | `r1041_e82_400bps_sup_v5.2.0` |
-| `--snpeff_config` | Custom SnpEff config (null = use bundled) | `null` |
+| `--snpeff_config` | Path to custom SnpEff config file | `null` |
+| `--snpeff_datadir` | Path to SnpEff data directory (passed as `-dataDir`) | `null` |
 | `--publish_dir_mode` | Nextflow publishDir mode | `copy` |
 | `--max_cpus` | CPU ceiling per process | `32` |
 | `--max_memory` | Memory ceiling per process | `128.GB` |
 | `--max_time` | Walltime ceiling per process | `240.h` |
 
 Full schema: [`nextflow_schema.json`](../nextflow_schema.json)
+
+## References configuration
+
+Per-reference variant calling is driven by `conf/references.config`. Two references are
+pre-configured (HXB2 K03455.1 and CRF01_AE AF164485.1). Edit the FASTA paths to point
+to your local copies, or add additional references in the same format:
+
+```groovy
+params {
+    references = [
+        [ id: 'HXB2', accession: 'K03455.1',
+          fasta: '/path/to/K03455.1.fa', gff: null, snpeff_db: 'K03455' ],
+        [ id: 'CRF01_AE', accession: 'AF164485.1',
+          fasta: '/path/to/AF164485.1.fa', gff: '/path/to/AF164485.1.gff',
+          snpeff_db: 'AF164485' ]
+    ]
+}
+```
 
 ## Output layout
 
@@ -117,9 +152,9 @@ column from the samplesheet.
 │   ├── 02_racon/                      # Racon polished intermediates
 │   ├── 03_medaka_consensus/           # Medaka consensus
 │   ├── 04_quast/                      # QUAST assembly QC
-│   ├── 05_blast/                      # BLASTN results
+│   ├── 05_blast/                      # BLASTN results (if enabled)
 │   ├── 05_medaka_variant/<REF>/       # Annotated VCF per reference
-│   └── sierrapy_result.0.json         # Stanford HIVDB drug resistance
+│   └── sierrapy_result.0json          # Stanford HIVDB drug resistance
 ├── multiqc/                           # MultiQC aggregated report
 └── pipeline_info/                     # Nextflow execution reports + software versions
 ```
@@ -127,14 +162,32 @@ column from the samplesheet.
 This layout is a **stable contract** consumed by `nosograph-py`. Do not change paths
 without updating that library in lockstep.
 
-## References config
+## Filtering and quality thresholds
 
-Per-reference variant calling (Phase 2) is configured in `conf/references.config`.
-Edit that file to add or modify references (HXB2, CRF01_AE by default).
-Each entry requires: `id`, `accession`, `fasta`, `gff`, `snpeff_db`.
+Default Chopper thresholds (tuned for HIV-1 ONT R10.4.1 sup):
+
+| Parameter | Default | Description |
+|---|---|---|
+| `params.chopper.q` | `10` | Minimum mean base quality |
+| `params.chopper.minlength` | `2000` | Minimum read length (bp) |
+| `params.chopper.maxlength` | `6000` | Maximum read length (bp) |
+
+Override via `--chopper.q 12` etc. or by editing `nextflow.config`.
 
 ## Resource tuning
+
+Resource labels in `conf/base.config` are sized for viral genome workloads (HIV-1 ~10 kb):
+
+| Label | CPUs | Memory | Time |
+|---|---|---|---|
+| `process_single` | 1 | 2 GB | 2 h |
+| `process_low` | 4 | 6 GB | 4 h |
+| `process_medium` | 8 | 12 GB | 8 h |
+| `process_high` | 16 | 24 GB | 16 h |
 
 Override `--max_cpus`, `--max_memory`, `--max_time` to match your infrastructure.
 For HPC clusters, use `-profile slurm` and adjust process-level resource requests
 in `conf/base.config`.
+
+On a single workstation, Flye is serialized (`maxForks = 1` in `conf/site.config`)
+to prevent multiple CPU-intensive assemblies from competing for RAM.
