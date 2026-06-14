@@ -212,9 +212,9 @@ docker/singularity profiles:
 ## Known issues & review findings (2026-06-14)
 
 A high-effort code review of the Phase 1–2 implementation produced the following. The
-`-stub-run` topology check stays green (16/16) after the fixes.
+`-stub-run` topology check is green (19/19) after all fixes.
 
-**Applied:**
+**Round 1 applied (correctness + cleanup):**
 
 - **`annotate_genes.nf`** — `.gzi` index now created with `bgzip -r` (was `bgzip --index`,
   which cannot re-index an already-BGZF file → the declared output would never appear).
@@ -227,22 +227,22 @@ A high-effort code review of the Phase 1–2 implementation produced the followi
 - **Modules** — `ext.args` fallbacks reduced to `?: ''` so `conf/modules.config` is the single
   source of truth (chopper/flye/minimap2/medaka).
 
-**Open (need a decision — none block `-stub-run`, all bite a real docker/singularity run):**
+**Round 2 applied — all open issues resolved (commit `f6a5ca0`):**
 
-1. **Container coverage.** `SNPEFF` / `ANNOTATE_GENES` declare a **bcftools-only** container but
-   invoke `snpEff` (and `bgzip`/`tabix`). Under `-profile docker/singularity` the conda env is
-   ignored → command-not-found. Fix the `container` to bundle snpeff+bcftools+htslib, or restrict
-   these processes to the `conda` profile.
-2. **Variant stage no-op in stock config.** `conf/references.config` ships `fasta: null`, so
-   `main.nf::refsChannel()` filters every reference out and `VARIANT` runs nothing — silently —
-   outside `-profile test`. Supply real fasta paths or warn on an empty channel.
-3. **No-contig samples hard-fail.** The legacy script skipped samples where Flye produced no
-   assembly; `flye.nf` now errors the task. Decide a policy (`errorStrategy 'ignore'` / optional
-   output + downstream guard).
-4. **Unused RACON outputs.** `racon_iter_{1,2,3}.fa` and `consensus.contig_renamed.fa` are emitted
-   but never consumed; SIERRAPY/BLASTN use the un-renamed `consensus.fasta`, so their hits carry
-   generic `contig_N` IDs rather than `<SID>_contig_N`. Wire the renamed file in or drop the emits.
-5. **BLASTN runs both DBs sequentially** in one process — optionally fan out over a db channel.
+1. **Container coverage** → Split `SNPEFF` process into `BCFTOOLS_PREP` (bcftools Wave container,
+   reheader + fill-tags) and `SNPEFF` (snpEff container, annotation only). `ANNOTATE_GENES` keeps
+   the bcftools Wave container, which includes htslib (`bgzip`/`tabix`). One tool per process;
+   no combined image needed.
+2. **Variant stage no-op in stock config** → `main.nf::refsChannel()` now emits `log.warn` when
+   `params.references` has no non-null fasta entries, so silent no-ops surface immediately.
+3. **No-contig samples hard-fail** → `errorStrategy 'ignore'` added to `FLYE` process directive
+   section (after `label`, before `conda`); matches legacy bash skip behaviour.
+4. **Unused RACON outputs** → Named `emit:` dropped from `racon_iter_{1,2,3}.fa` outputs; 
+   `consensus.contig_renamed.fa` wired as input to `RESISTANCE_BLAST` in `main.nf` (sample-prefixed
+   contig IDs flow into BLAST/sierrapy hits); `stage_io.nf` glob updated to match.
+5. **BLASTN sequential DBs** → `BLASTN` refactored to single-DB process; `resistance_blast.nf`
+   fans out via `ch_consensus.combine(ch_dbs)`, so `core_nt` and `los_alamos` run as independent
+   parallel Nextflow tasks, each carrying `{db_id, db, tsv_fmt}` in meta.
 
 > **Confirmed-correct (do not change):** `medaka_variant` (valid in medaka 2.1.1, produces
 > `medaka.annotated.vcf` + `calls_to_ref.bam`); sierrapy `<name>.0.json` suffix (0.4.3 sharding);
