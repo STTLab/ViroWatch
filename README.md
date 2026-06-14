@@ -60,7 +60,52 @@ The structure of the Knowledge Graph developed in the current system is illustra
 2. Patient and clinical metadata is used to store patient-related information, including key entities such as patients, specimens, and laboratory test results. These include measurements such as HIV viral load and CD4+ cell counts. This domain captures the clinical context by addressing “who” the patient is, “what” samples were collected, and “what” tests were performed along with their results, forming a critical foundation for downstream analysis.
 3. Microbiology and genomics domain represents biological data and analytical results derived from patient samples. It includes entities such as isolates, organisms, genome assemblies, and genetic variants generated from sequencing pipelines. This domain links molecular-level information with clinical data, enabling integrated analysis of relationships between pathogen genomics and clinical or epidemiological characteristics.
 
-## Usage
+## Nextflow Pipeline
+
+The sequencing analysis pipeline is implemented in **Nextflow DSL2** (nf-core conventions). It processes ONT HIV-1 reads through QC, de-novo assembly, consensus polishing, variant calling, drug-resistance profiling, and aggregated QC reporting.
+
+### Stages
+
+| Stage | Tools | Output |
+|---|---|---|
+| `read_qc` | SeqKit rmdup → Chopper → NanoStat | filtered reads + QC stats |
+| `map_qc` | Minimap2 → Qualimap BamQC | mapping metrics |
+| `assembly` | Flye (meta-HQ) | draft assembly |
+| `polish_consensus` | Racon ×3 → Medaka | polished consensus |
+| `variant` | Medaka-variant → SnpEff | annotated VCF per reference |
+| `sequence_analyses` | SierraPy (Stanford HIVDB) + BLASTN | drug-resistance JSON + BLAST TSV/JSON |
+| `aggregate_qc` | QUAST + MultiQC | assembly stats + aggregated QC report |
+
+### Quick Start
+
+```bash
+# 1. Install Nextflow (≥23.10)
+curl -s https://get.nextflow.io | bash
+
+# 2. Run the full pipeline (conda profile)
+nextflow run . \
+  --input samplesheet.csv \
+  --outdir results/ \
+  --mapping_reference assets/refs/CRF01_AE.fa \
+  --mapping_reference_gff assets/refs/CRF01_AE.gff \
+  -profile conda -resume
+
+# 3. Topology smoke-test (no tools needed):
+nextflow run . -profile test -stub-run
+```
+
+**Samplesheet format** (`sample,fastq`):
+```csv
+sample,fastq
+sample_01,/data/sample_01.fastq.gz
+sample_02,/data/sample_02.fastq.gz
+```
+
+Airflow orchestration is in `airflow/virowatch_hiv_dag.py` — one `BashOperator` per stage with proper parallelism and resume semantics. See `docs/ARCHITECTURE.md` for full documentation.
+
+---
+
+## Neo4j Knowledge Graph
 
 This repository provides:
 

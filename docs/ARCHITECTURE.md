@@ -1,7 +1,7 @@
 # ViroWatch-HIV — Architecture
 
-> **Status (2026-06-14):** Phases 1–2 complete. Pipeline runs `-stub-run` end-to-end (16
-> processes) and per-stage. Phases 3–5 not yet built. See *Phased build plan* for what's next.
+> **Status (2026-06-14):** Phases 1–3 complete. Pipeline runs `-stub-run` end-to-end (22
+> processes) and per-stage. Phase 4 (Airflow DAG) in progress. See *Phased build plan* for what's next.
 
 ---
 
@@ -52,18 +52,23 @@ ViroWatch/
 │   ├── snpeff.nf                # Phase 2  (bcftools reheader/fill-tags + SnpEff ann)
 │   ├── annotate_genes.nf        # Phase 2  (bcftools annotate + bgzip/index)
 │   ├── sierrapy.nf              # Phase 2  (Stanford HIVdb HIVDR)
-│   └── blastn.nf                # Phase 2  (core_nt + los_alamos, TSV+JSON)
+│   ├── blastn.nf                # Phase 2  (core_nt + los_alamos, TSV+JSON)
+│   ├── quast.nf                 # Phase 3  (assembly quality assessment)
+│   ├── multiqc.nf               # Phase 3  (aggregate QC report)
+│   └── custom_dumpsoftwareversions.nf  # Phase 3  (software versions manifest)
 ├── subworkflows/local/
 │   ├── read_qc.nf               # Phase 1
 │   ├── map_qc.nf                # Phase 1
 │   ├── assembly.nf              # Phase 1
 │   ├── polish_consensus.nf      # Phase 1
 │   ├── variant.nf               # Phase 2  (per-ref fan-out)
-│   ├── sequence_analyses.nf      # Phase 2
+│   ├── sequence_analyses.nf     # Phase 2
+│   ├── aggregate_qc.nf          # Phase 3  (QUAST + MULTIQC + versions)
 │   └── stage_io.nf              # Phase 1  (disk-based channel rebuild for --stage mode)
 ├── envs/                        # 6 lean conda yamls (qc_tools, assemblers, medaka, blast, sierrapy, variants)
 ├── legacy/                      # original bash scripts (behavioural reference only)
-├── airflow/                     # Phase 4 — trigger DAG (one task per --stage)
+├── airflow/
+│   └── virowatch_hiv_dag.py     # Phase 4 — trigger DAG (one BashOperator per --stage)
 └── docs/                        # this file + usage.md
 ```
 
@@ -106,17 +111,19 @@ Nextflow 26 removed the `-entry` flag. Stages are selected via `params.stage`:
 | `assembly` | FLYE | `outdir/*/*.filtered.fq.gz` | `01_flye/` |
 | `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS | filtered_fq + `01_flye/assembly.fasta` | `02_racon/`, `03_medaka_consensus/` |
 | `variant` | MEDAKA_VARIANT ×ref → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
-| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.fasta` | `sierrapy_result.0.json`, `05_blast/` |
+| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.contig_renamed.fa` | `sierrapy_result.0.json`, `05_blast/` |
+| `aggregate_qc` | QUAST + CUSTOM_DUMPSOFTWAREVERSIONS + MULTIQC | `outdir/*/03_medaka_consensus/consensus.fasta` + full outdir scan | `04_quast/`, `multiqc/`, `pipeline_info/` |
 | `all` (default) | all of the above in one run | `--input` samplesheet | everything above |
 
-**Airflow invocation:**
+**Airflow invocation** (see `airflow/virowatch_hiv_dag.py`):
 ```bash
-nextflow run . --stage read_qc          --outdir <outdir> -resume
-nextflow run . --stage map_qc           --outdir <outdir> -resume
-nextflow run . --stage assembly         --outdir <outdir> -resume
-nextflow run . --stage polish_consensus --outdir <outdir> -resume
-nextflow run . --stage variant          --outdir <outdir> -resume
+nextflow run . --stage read_qc           --outdir <outdir> --input <samplesheet> -resume
+nextflow run . --stage map_qc            --outdir <outdir> --mapping_reference <fa> --mapping_reference_gff <gff> -resume
+nextflow run . --stage assembly          --outdir <outdir> -resume
+nextflow run . --stage polish_consensus  --outdir <outdir> -resume
+nextflow run . --stage variant           --outdir <outdir> -resume
 nextflow run . --stage sequence_analyses --outdir <outdir> -resume
+nextflow run . --stage aggregate_qc      --outdir <outdir> -resume
 ```
 
 Stages communicate through the published `0N_` files on disk (`stage_io.nf` rebuilds input
@@ -138,11 +145,17 @@ channels from `params.outdir` globs), not in-memory channels — this is what ma
 | `01_flye/` | Flye | `assembly.fasta`, `assembly_info.txt`, `assembly_graph.gfa` |
 | `02_racon/` | Racon ×3 | `racon_iter_{1,2,3}.fa`, `final_polished.fa`, `overlap_iter_*.paf` |
 | `03_medaka_consensus/` | Medaka | `consensus.fasta`, `consensus.contig_renamed.fa` |
-| `04_quast/` | QUAST | `report.{txt,tsv,html}` *(Phase 3)* |
-| `05_blast/` | BLAST+ | `medaka_consensus.fa.<db>.blast.{tsv,json}` *(Phase 2)* |
-| `05_medaka_variant/<REF>/` | medaka_variant + SnpEff | `medaka.annotated.vcf.gz` *(Phase 2)* |
-| `06_multiqc/` | MultiQC | `multiqc_report.html`, `multiqc_data/` *(Phase 3)* |
-| `sierrapy_result.0.json` | sierrapy (Stanford HIVdb) | HIVDR import source *(Phase 2)* |
+| `04_quast/` | QUAST *(Phase 3)* | `report.{txt,tsv,html}` |
+| `05_blast/` | BLAST+ *(Phase 2)* | `medaka_consensus.fa.<db>.blast.{tsv,json}` |
+| `05_medaka_variant/<REF>/` | medaka_variant + SnpEff *(Phase 2)* | `medaka.annotated.vcf.gz` |
+| `sierrapy_result.0.json` | sierrapy (Stanford HIVdb) *(Phase 2)* | HIVDR import source |
+
+Run-level outputs (not under `<SID>/`):
+
+| Path (under `<outdir>/`) | Tool | Key files |
+|---|---|---|
+| `multiqc/` | MultiQC *(Phase 3)* | `multiqc_report.html`, `multiqc_data/` |
+| `pipeline_info/` | CUSTOM_DUMPSOFTWAREVERSIONS *(Phase 3)* + NF built-ins | `software_versions.yml`, `execution_timeline.html`, `execution_report.html` |
 
 References: **K03455.1** (HXB2) and **AF164485.1** (CRF01_AE). Both are config-driven via
 `conf/references.config`.
@@ -186,9 +199,9 @@ docker/singularity profiles:
 |---|---|---|
 | **1** | **COMPLETE** | Scaffold + read_qc + map_qc + assembly + polish_consensus; `-stub-run` green; 0N_ layout verified |
 | **2** | **COMPLETE** | `variant` (MEDAKA_VARIANT → SNPEFF → ANNOTATE_GENES per-ref fan-out) + `sequence_analyses` (SIERRAPY + BLASTN TSV+JSON) |
-| **3** | not started | `aggregate_qc` (QUAST + MULTIQC + `versions.yml`); NF report/timeline/dag |
-| **4** | not started | `airflow/virowatch_hiv_dag.py` template (one `BashOperator` per `--stage`) |
-| **5** | not started | Docs refresh; `nf-core lint`; `nf-test` per module; CI (GitHub Actions) |
+| **3** | **COMPLETE** | `aggregate_qc` (QUAST + MULTIQC + software versions manifest); stub-run 22/22 green |
+| **4** | **IN PROGRESS** | `airflow/virowatch_hiv_dag.py` — one `BashOperator` per `--stage` |
+| **5** | not started | `nf-core lint`; `nf-test` per module; CI (GitHub Actions); retire `legacy/` |
 
 ---
 
@@ -253,7 +266,7 @@ A high-effort code review of the Phase 1–2 implementation produced the followi
 ## Verification
 
 ```bash
-# Topology (no tools invoked):
+# Topology (no tools invoked) — 22 processes:
 nextflow run . -profile test -stub-run
 
 # Per-stage topology:
@@ -261,8 +274,11 @@ nextflow run . -profile test -stub-run --stage read_qc
 nextflow run . -profile test -stub-run --stage map_qc
 nextflow run . -profile test -stub-run --stage assembly
 nextflow run . -profile test -stub-run --stage polish_consensus
+nextflow run . -profile test -stub-run --stage variant
+nextflow run . -profile test -stub-run --stage sequence_analyses
+nextflow run . -profile test -stub-run --stage aggregate_qc
 
-# Real e2e (Phase 1 — requires real refs in assets/refs/ and a container profile):
+# Real e2e (requires real refs in assets/refs/ and a container/conda profile):
 nextflow run . -profile test,docker -resume
 
 # Lint (Phase 5):
