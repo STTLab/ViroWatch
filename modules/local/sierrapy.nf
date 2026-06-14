@@ -1,5 +1,6 @@
 // Submits medaka consensus to the Stanford HIVdb Sierra API for drug-resistance interpretation.
-// Outputs sierrapy_result.0.json at the sample root (the suffix .0 is sierrapy's sequence index).
+// Output is sierrapy_result.0json — sierrapy uses os.path.splitext on the prefix; when no
+// extension is given it sets ext='json' (no leading dot), producing <prefix>.<idx>json.
 
 process SIERRAPY {
     tag "${meta.id}"
@@ -12,8 +13,8 @@ process SIERRAPY {
     tuple val(meta), path(consensus)
 
     output:
-    tuple val(meta), path("sierrapy_result.0.json"), emit: results
-    path "versions.yml",                              emit: versions
+    tuple val(meta), path("sierrapy_result.0json"), emit: results
+    path "versions.yml",                             emit: versions
 
     when:
     task.ext.when == null || task.ext.when
@@ -31,7 +32,7 @@ process SIERRAPY {
 
     stub:
     """
-    touch sierrapy_result.0.json
+    touch sierrapy_result.0json
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
