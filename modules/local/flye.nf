@@ -25,8 +25,9 @@ process FLYE {
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
     flye \\
-        ${args} \\
+        --nano-hq \\
         ${reads} \\
+        ${args} \\
         -o flye_out \\
         -t ${task.cpus}
 
