@@ -11,11 +11,16 @@ The manifest carries **no patient data**; clinical/PII linkage is a separate joi
 performed downstream by NosoGraph.
 
 Run after the pipeline finishes publishing (e.g. as a post-``aggregate_qc`` step),
-so the scan sees the complete outdir:
+so the scan sees the complete outdir. The pipeline self-describes the run in
+``<outdir>/pipeline_info/manifest_inputs.json`` (run_id, producer, organism,
+references), so the emitter is orchestrator-agnostic — it only needs the outdir:
 
-    emit_manifest.py --outdir results \
-        --references "$(...json...)" --organism '{"taxid":"11676"}' \
-        --producer-name virowatch-hiv --producer-version 1.0.0dev --run-id "$SESSION"
+    emit_manifest.py --outdir results
+
+Any explicit flag (--references/--organism/--run-id/--producer-* /--software-versions)
+overrides the inputs file, so a caller (Airflow, the CLI wrapper, a bare nextflow run's
+onComplete, or a human) can inject its own run id or metadata. ``--taxid-db``/``--taxdb``
+enable accession→taxid resolution for the organism block.
 
 The manifest schema is owned/versioned by NosoGraph; see its ``docs/MANIFEST.md``.
 """
@@ -256,12 +261,16 @@ def main(argv=None) -> int:
     parser.add_argument("--outdir", required=True, help="Published results directory to scan")
     parser.add_argument("--references", help="params.references as a JSON array")
     parser.add_argument("--organism", help="Organism as JSON, e.g. '{\"taxid\":\"11676\"}'")
-    parser.add_argument("--producer-name", required=True)
+    parser.add_argument("--inputs", default=None,
+                        help="JSON file the pipeline writes describing this run "
+                             "(default: <outdir>/pipeline_info/manifest_inputs.json). "
+                             "Supplies references/organism/run_id/producer when present; "
+                             "explicit flags below override it.")
+    parser.add_argument("--producer-name", default=None)
     parser.add_argument("--producer-version", default=None)
-    parser.add_argument("--run-id", default=None)
-    parser.add_argument("--run-id-file", default=None,
-                        help="File holding the run id (e.g. the nextflow session id); "
-                             "takes precedence over --run-id when present")
+    parser.add_argument("--run-id", default=None,
+                        help="Run identifier (any orchestrator's id); overrides the "
+                             "run_id recorded in the inputs file")
     parser.add_argument("--software-versions", default=None,
                         help="Outdir-relative path to a software-versions file")
     parser.add_argument("--taxid-db", default=None,
@@ -278,8 +287,17 @@ def main(argv=None) -> int:
     if not outdir.is_dir():
         sys.exit(f"[emit_manifest] outdir not found: {outdir}")
 
-    references = _json_arg(args.references, "--references") or []
-    organism = _json_arg(args.organism, "--organism") or {}
+    # The pipeline self-describes the run; explicit flags override it. This keeps
+    # the emitter orchestrator-agnostic — it only needs --outdir after any run.
+    inputs_path = Path(args.inputs) if args.inputs else outdir / "pipeline_info" / "manifest_inputs.json"
+    inputs = _json_arg(inputs_path.read_text(), f"inputs file {inputs_path}") if inputs_path.is_file() else {}
+    inputs = inputs or {}
+
+    # Per field: explicit flag (empty string = unset) → inputs file → default.
+    references = (_json_arg(args.references, "--references") if args.references
+                  else inputs.get("references")) or []
+    organism = (_json_arg(args.organism, "--organism") if args.organism
+                else inputs.get("organism")) or {}
     organism = {k: v for k, v in organism.items() if v}  # drop empties
 
     # Empty strings (Airflow templating renders unset params as '') mean "unset".
@@ -290,21 +308,20 @@ def main(argv=None) -> int:
     # Resolve organism by reference accession (los_alamos → cache → config fallback).
     organism = _resolve_organism(references, organism, taxid_db, taxdb, cache_path)
 
-    # run_id: a --run-id-file (e.g. the nextflow session id) wins over --run-id.
-    run_id = args.run_id or None
-    run_id_file = Path(args.run_id_file) if args.run_id_file else None
-    if run_id_file and run_id_file.is_file():
-        file_run_id = run_id_file.read_text().strip()
-        if file_run_id:
-            run_id = file_run_id
+    producer_name = args.producer_name or inputs.get("producer_name")
+    if not producer_name:
+        sys.exit("[emit_manifest] producer name required (--producer-name or inputs file)")
 
-    producer = {"name": args.producer_name}
-    if args.producer_version:
-        producer["version"] = args.producer_version
+    producer = {"name": producer_name}
+    producer_version = args.producer_version or inputs.get("producer_version")
+    if producer_version:
+        producer["version"] = producer_version
+    run_id = args.run_id or inputs.get("run_id")
     if run_id:
         producer["run_id"] = run_id
-    if args.software_versions:
-        producer["software_versions"] = args.software_versions
+    software_versions = args.software_versions or inputs.get("software_versions")
+    if software_versions:
+        producer["software_versions"] = software_versions
 
     manifest = build_manifest(outdir, references, organism, producer)
 

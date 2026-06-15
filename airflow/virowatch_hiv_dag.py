@@ -100,21 +100,11 @@ with DAG(
             type="string",
             description="Extra nextflow flags appended to every stage (e.g. --medaka_model r1041_e82_400bps_sup_v5.2.0)",
         ),
-        # NosoGraph run-manifest emission (defaults mirror conf/references.config
-        # + nextflow.config params.organism; override per site if needed).
-        "manifest_references": Param(
-            '[{"id":"HXB2","accession":"K03455.1","name":"HIV-1 HXB2"},'
-            '{"id":"CRF01_AE","accession":"AF164485.1"}]',
-            type="string",
-            description="references[] as JSON for the NosoGraph manifest (id→accession)",
-        ),
-        "manifest_organism": Param(
-            '{"taxid":"11676","sciname":"Human immunodeficiency virus 1"}',
-            type="string",
-            description="organism as JSON for the NosoGraph manifest (config fallback)",
-        ),
-        # Accession→taxid resolution for the manifest organism block. Empty = skip
-        # the lookup and fall back to manifest_organism above.
+        # NosoGraph run-manifest emission. references/organism/run_id/producer come
+        # from the run's own pipeline_info/manifest_inputs.json (written by the pipeline
+        # from nextflow.config), so they live in one place. These params only supply the
+        # site-specific BLAST infra used for accession→taxid resolution; empty = skip the
+        # lookup and use the configured organism.
         "manifest_taxid_db": Param(
             "",
             type="string",
@@ -211,12 +201,6 @@ with DAG(
         bash_command=(
             "python3 {{ params.pipeline_dir }}/bin/emit_manifest.py"
             " --outdir '{{ params.outdir }}'"
-            " --references '{{ params.manifest_references }}'"
-            " --organism '{{ params.manifest_organism }}'"
-            " --producer-name virowatch-hiv"
-            " --producer-version 1.0.0dev"
-            " --run-id-file '{{ params.outdir }}/pipeline_info/nextflow_session.txt'"
-            " --software-versions pipeline_info/software_versions.yml"
             " --taxid-db '{{ params.manifest_taxid_db }}'"
             " --taxdb '{{ params.manifest_taxdb }}'"
             " --cache '{{ params.outdir }}/pipeline_info/taxid_cache.json'"
