@@ -47,15 +47,33 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 ### Quick Start
 
 ```bash
-# 1. Install Nextflow (≥23.10)
-curl -s https://get.nextflow.io | bash
-mv nextflow ~/bin/
+# 1. Clone and enter the repo
+git clone https://github.com/STTLab/ViroWatch && cd ViroWatch
 
-# 2. Topology smoke-test (no tools required):
-nextflow run STTLab/ViroWatch -profile test -stub-run
+# 2. Topology smoke-test (no tools required)
+./nextflow run . -profile test -stub-run
 
-# 3. Run the full pipeline
-nextflow run STTLab/ViroWatch \
+# 3. Run on real samples using the CLI wrapper
+bin/virowatch run \
+  -i /data/sample_01.fq.gz,/data/sample_02.fq.gz \
+  -o results/ \
+  --profile conda,site \
+  --mapping_reference /path/to/CRF01_AE.fa \
+  --mapping_reference_gff /path/to/CRF01_AE.gff \
+  --snpeff_config /path/to/snpEff.config \
+  --snpeff_datadir /path/to/snpEff/data \
+  --blast.los_alamos_db /path/to/LosAlamos_db \
+  --blast.core_nt_db /path/to/core_nt \
+  --resume
+```
+
+`bin/virowatch` accepts one or more FASTQ files (comma-separated), auto-generates a
+samplesheet, and forwards all extra flags to `nextflow run`. Use `--dry-run` to preview
+the full command without executing, or `bin/virowatch --help` for complete usage.
+
+**Direct `nextflow run` (advanced / Airflow staged invocation):**
+```bash
+nextflow run . \
   --input samplesheet.csv \
   --outdir results/ \
   -profile conda \
@@ -69,8 +87,6 @@ sample_01,/data/sample_01.fastq.gz
 sample_02,/data/sample_02.fastq.gz
 ```
 
-Optional columns: `patient_id`, `specimen_id` (propagated through to outputs).
-
 ### Profiles
 
 | Profile | Description |
@@ -83,14 +99,21 @@ Optional columns: `patient_id`, `specimen_id` (propagated through to outputs).
 | `test` | Built-in stub samplesheet for topology checks |
 | `slurm` | SLURM cluster submission |
 
-### References and variant calling
+### References and site-specific parameters
+
+| Parameter | Description |
+|---|---|
+| `--mapping_reference` | FASTA used for map_qc (Minimap2) and QUAST — typically CRF01_AE |
+| `--mapping_reference_gff` | GFF3 for the mapping reference (Qualimap gene coverage) |
+| `--snpeff_config` | Path to a `snpEff.config` containing the HIV genome entries |
+| `--snpeff_datadir` | Directory containing the SnpEff database files (e.g. `data/K03455/`) |
+| `--blast.core_nt_db` | BLAST `core_nt` database prefix |
+| `--blast.los_alamos_db` | BLAST Los Alamos HIV database prefix |
 
 Per-reference variant calling is configured in `conf/references.config`.
 HXB2 (K03455.1) and CRF01_AE (AF164485.1) are pre-configured; edit the FASTA paths to
-match your local copies or add additional references.
-
-For SnpEff annotation, pass `--snpeff_config` and `--snpeff_datadir` pointing to your
-local SnpEff installation.
+match your local copies or add additional references. Site-specific defaults for all of
+the above can be set in `conf/site.config` to avoid repeating them on every invocation.
 
 ### Airflow orchestration
 
