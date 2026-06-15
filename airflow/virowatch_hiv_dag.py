@@ -100,6 +100,31 @@ with DAG(
             type="string",
             description="Extra nextflow flags appended to every stage (e.g. --medaka_model r1041_e82_400bps_sup_v5.2.0)",
         ),
+        # NosoGraph run-manifest emission (defaults mirror conf/references.config
+        # + nextflow.config params.organism; override per site if needed).
+        "manifest_references": Param(
+            '[{"id":"HXB2","accession":"K03455.1","name":"HIV-1 HXB2"},'
+            '{"id":"CRF01_AE","accession":"AF164485.1"}]',
+            type="string",
+            description="references[] as JSON for the NosoGraph manifest (id→accession)",
+        ),
+        "manifest_organism": Param(
+            '{"taxid":"11676","sciname":"Human immunodeficiency virus 1"}',
+            type="string",
+            description="organism as JSON for the NosoGraph manifest (config fallback)",
+        ),
+        # Accession→taxid resolution for the manifest organism block. Empty = skip
+        # the lookup and fall back to manifest_organism above.
+        "manifest_taxid_db": Param(
+            "",
+            type="string",
+            description="los_alamos BLAST DB for accession→taxid resolution (blastdbcmd)",
+        ),
+        "manifest_taxdb": Param(
+            "",
+            type="string",
+            description="BLASTDB taxonomy directory (provides scientific names)",
+        ),
     },
     tags=["virowatch", "hiv", "nextflow", "ont"],
 ) as dag:
@@ -177,6 +202,30 @@ with DAG(
         doc_md="QUAST on consensus → software versions manifest → MultiQC over full outdir. Publishes to 04_quast/, multiqc/, pipeline_info/.",
     )
 
+    # emit_manifest scans the *completed* outdir and writes manifest.json (the
+    # NosoGraph ingestion contract). Run last, after all publishing is done, so
+    # the scan is race-free. This is pure producer work — no graph access, no PII;
+    # NosoGraph pulls the manifest separately to load the graph.
+    emit_manifest = BashOperator(
+        task_id="emit_manifest",
+        bash_command=(
+            "python3 {{ params.pipeline_dir }}/bin/emit_manifest.py"
+            " --outdir '{{ params.outdir }}'"
+            " --references '{{ params.manifest_references }}'"
+            " --organism '{{ params.manifest_organism }}'"
+            " --producer-name virowatch-hiv"
+            " --producer-version 1.0.0dev"
+            " --run-id-file '{{ params.outdir }}/pipeline_info/nextflow_session.txt'"
+            " --software-versions pipeline_info/software_versions.yml"
+            " --taxid-db '{{ params.manifest_taxid_db }}'"
+            " --taxdb '{{ params.manifest_taxdb }}'"
+            " --cache '{{ params.outdir }}/pipeline_info/taxid_cache.json'"
+        ),
+        doc_md="Scan the published outdir and write manifest.json (NosoGraph Run "
+               "Manifest). Producer-side only; downstream graph ingestion is on the "
+               "NosoGraph side.",
+    )
+
     # ------------------------------------------------------------------
     # Dependencies
     # ------------------------------------------------------------------
@@ -185,3 +234,4 @@ with DAG(
     assembly >> polish_consensus
     polish_consensus >> [variant, sequence_analyses]
     [map_qc, variant, sequence_analyses] >> aggregate_qc
+    aggregate_qc >> emit_manifest

@@ -12,6 +12,9 @@
 - **Phase 5:** nf-core lint clean (0 failures, 133 passed); e2e validated with 5 real ONT HIV-1 samples; `site` profile for pre-built micromamba environments; resource labels right-sized for viral genomes
 - `--stage` dispatch (replaces deprecated `-entry`); Airflow uses `--stage <name>`
 - Per-sample output layout `0N_` stable contract for `nosograph-py` ingestion
+- **NosoGraph Run Manifest emission:** `bin/emit_manifest.py` scans the completed outdir and writes `manifest.json` (organism, references id→accession, per-sample artifacts), wired as a post-`aggregate_qc` Airflow task (`emit_manifest`). Decouples the graph layer from ViroWatch's internal layout; ViroWatch stays graph-unaware and PII-free. `params.organism` added; reference accessions already in `conf/references.config`. Spec owned by NosoGraph (`nosograph-py/docs/MANIFEST.md`)
+  - Organism `taxid`/`sciname` resolved from the reference accession via `blastdbcmd` against the **los_alamos** DB (order: cache → BLAST → configured `--organism` fallback, with a warning); successful lookups memoised to `pipeline_info/taxid_cache.json`. Degrades gracefully (no `--taxid-db`, missing `blastdbcmd`, or unindexed accession → config fallback), so CI/stub runs are unaffected
+  - `producer.run_id` is the **Nextflow session id**: `main.nf` `workflow.onComplete` writes `workflow.sessionId` to `pipeline_info/nextflow_session.txt`, which `emit_manifest` reads via `--run-id-file`
 - nf-core lint configuration (`.nf-core.yml`) suppressing community-pipeline-only infrastructure checks
 - `conf/site.config` mapping all 16 processes to pre-built micromamba environments
 

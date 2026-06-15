@@ -52,6 +52,17 @@ def refsChannel() {
         }
 }
 
+// Persist the Nextflow session id so the post-run manifest emitter (bin/emit_manifest.py
+// via --run-id-file) can use it as producer.run_id. In the staged Airflow model each stage
+// is its own session; the last stage (aggregate_qc) writes last, so emit_manifest reads it.
+// (Top-level `workflow.onComplete {}` is rejected by the Nextflow 26 strict parser, so this
+// is a helper called from the entry workflow instead.)
+def writeSessionId() {
+    def session_file = file("${params.outdir}/pipeline_info/nextflow_session.txt")
+    session_file.parent.mkdirs()
+    session_file.text = "${workflow.sessionId}\n"
+}
+
 // ── Entry workflow ────────────────────────────────────────────────────────────
 // Use --stage <name> to run a single stage (for Airflow --resume mode).
 // Default (params.stage = 'all') chains all four stages in one run.
@@ -68,6 +79,9 @@ def refsChannel() {
 workflow {
 
     def stage = params.stage ?: 'all'
+
+    // Record the session id up front (fixed for the run) for the manifest emitter.
+    writeSessionId()
 
     if (stage == 'read_qc') {
         // Stage 1: deduplicate → quality filter → NanoStat QC
