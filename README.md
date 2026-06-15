@@ -50,11 +50,15 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 # 1. Clone and enter the repo
 git clone https://github.com/STTLab/ViroWatch && cd ViroWatch
 
-# 2. Topology smoke-test (no tools required)
+# 2. Make the CLI wrapper executable and (optionally) add it to your PATH
+chmod +x bin/virowatch
+export PATH="$PWD/bin:$PATH"   # add to ~/.bashrc or ~/.zshrc to make permanent
+
+# 3. Topology smoke-test (no tools required)
 ./nextflow run . -profile test -stub-run
 
-# 3. Run on real samples using the CLI wrapper
-bin/virowatch run \
+# 4. Run on real samples
+virowatch run \
   -i /data/sample_01.fq.gz,/data/sample_02.fq.gz \
   -o results/ \
   --profile conda,site \
@@ -69,7 +73,7 @@ bin/virowatch run \
 
 `bin/virowatch` accepts one or more FASTQ files (comma-separated), auto-generates a
 samplesheet, and forwards all extra flags to `nextflow run`. Use `--dry-run` to preview
-the full command without executing, or `bin/virowatch --help` for complete usage.
+the full command without executing, or `virowatch --help` for complete usage.
 
 **Direct `nextflow run` (advanced / Airflow staged invocation):**
 ```bash
