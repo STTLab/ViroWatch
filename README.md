@@ -46,7 +46,16 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 
 ### Quick Start
 
+> [!IMPORTANT]
+> This pipeline is powered by Nextflow. Before running ViroWatch, make sure Nextflow is installed and available in your PATH.
+> If Nextflow is not installed, follow the [official installation guide](https://www.nextflow.io/docs/latest/install.html)
+>
+> Depending on your execution profile, you may also need Java (17+), Conda/Mamba, Docker, Podman, or Apptainer/Singularity.
+
 ```bash
+# Verify Nextflow installation:
+nextflow -version
+
 # 1. Clone and enter the repo
 git clone https://github.com/STTLab/ViroWatch && cd ViroWatch
 
@@ -55,7 +64,7 @@ chmod +x bin/virowatch
 export PATH="$PWD/bin:$PATH"   # add to ~/.bashrc or ~/.zshrc to make permanent
 
 # 3. Topology smoke-test (no tools required)
-./nextflow run . -profile test -stub-run
+nextflow run . -profile test -stub-run
 
 # 4. Run on real samples
 virowatch run \
