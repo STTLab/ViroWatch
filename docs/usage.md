@@ -73,6 +73,9 @@ To use pre-built micromamba environments (fastest startup, no env resolution), u
 
 ## Topology smoke-test (no bioinformatics tools required)
 
+To verify that the pipeline is installed and configured correctly, run the topology smoke test which Nextflow will simulates task execution (without running real analysis) and generates placeholder outputs.
+This provides a fast way to verify pipeline wiring, channel connectivity, process dependencies, and configuration before running on real data.
+
 ```bash
 nextflow run . -profile test -stub-run
 ```
