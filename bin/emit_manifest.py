@@ -33,19 +33,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import virowatch_layout as L  # noqa: E402  (the 0N_ layout, shared with virowatch_report.py)
+
 MANIFEST_VERSION = "1.0"
-
-# Subdirectories of the outdir that are not per-sample result directories.
-NON_SAMPLE_DIRS = {"pipeline_info", "multiqc", "06_multiqc"}
-
 
 def _rel(path: Path, outdir: Path) -> str:
     """Path relative to the outdir root (manifest paths are outdir-relative)."""
     return str(path.relative_to(outdir))
-
-
-def _first(globs: list[Path]) -> Path | None:
-    return sorted(globs)[0] if globs else None
 
 
 def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str]) -> list[dict]:
@@ -54,57 +49,41 @@ def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str]) -> list
     sid = sample_dir.name
 
     # annotated_vcf — one per reference subdir under 05_medaka_variant/<REF>/
-    variant_root = sample_dir / "05_medaka_variant"
-    if variant_root.is_dir():
-        for ref_dir in sorted(p for p in variant_root.iterdir() if p.is_dir()):
-            vcf = _first(list(ref_dir.glob("*.annotated.vcf.gz"))) or \
-                _first(list(ref_dir.glob("*.annotated.vcf")))
-            if vcf is None:
-                continue
-            artifact = {
-                "type": "annotated_vcf",
-                "path": _rel(vcf, outdir),
-                "reference": ref_dir.name,
-                "caller": "medaka",
-            }
-            if ref_dir.name not in ref_ids:
-                # Surfaced as a warning; NosoGraph also skips unresolved refs.
-                print(f"[emit_manifest] {sid}: reference '{ref_dir.name}' has no "
-                      f"accession in --references", file=sys.stderr)
-            artifacts.append(artifact)
+    for ref_id, vcf in L.variant_vcfs(sample_dir).items():
+        artifact = {
+            "type": "annotated_vcf",
+            "path": _rel(vcf, outdir),
+            "reference": ref_id,
+            "caller": "medaka",
+        }
+        if ref_id not in ref_ids:
+            # Surfaced as a warning; NosoGraph also skips unresolved refs.
+            print(f"[emit_manifest] {sid}: reference '{ref_id}' has no "
+                  f"accession in --references", file=sys.stderr)
+        artifacts.append(artifact)
 
     # hiv_drug_resistance — sierrapy report at the sample root. sierrapy emits
     # "sierrapy_result.0json" (no dot before json), so match both that and *.json.
-    sierra = _first(list(sample_dir.glob("sierrapy_result*json")))
+    sierra = L.sierrapy_json(sample_dir)
     if sierra is not None:
         artifacts.append({"type": "hiv_drug_resistance",
                           "path": _rel(sierra, outdir), "tool": "sierrapy"})
 
     # assembly_contigs — medaka consensus FASTA + Flye assembly_info.txt
-    consensus = sample_dir / "03_medaka_consensus" / "consensus.fasta"
-    flye_info = sample_dir / "01_flye" / "assembly_info.txt"
+    consensus = sample_dir / L.CONSENSUS_FASTA
+    flye_info = sample_dir / L.FLYE_INFO
     if consensus.is_file() and flye_info.is_file():
         artifacts.append({"type": "assembly_contigs",
                           "fasta": _rel(consensus, outdir),
                           "info": _rel(flye_info, outdir), "assembler": "flye"})
 
     # blast_hits — one per BLAST JSON under 05_blast/
-    blast_dir = sample_dir / "05_blast"
-    if blast_dir.is_dir():
-        for blast_json in sorted(blast_dir.glob("*.json")):
-            artifacts.append({"type": "blast_hits",
-                              "path": _rel(blast_json, outdir),
-                              "database": _guess_blast_db(blast_json.name)})
+    for blast_json in L.blast_jsons(sample_dir):
+        artifacts.append({"type": "blast_hits",
+                          "path": _rel(blast_json, outdir),
+                          "database": L.blast_db_name(blast_json.name)})
 
     return artifacts
-
-
-def _guess_blast_db(filename: str) -> str:
-    """Best-effort BLAST subject DB name from the published filename."""
-    for db in ("core_nt", "los_alamos"):
-        if db in filename:
-            return db
-    return "unknown"
 
 
 def _blastdbcmd_taxid(accession: str, db: str, taxdb: str | None):
@@ -227,9 +206,9 @@ def build_manifest(outdir: Path, references: list[dict], organism: dict,
     ref_ids = {r["id"] for r in ref_block}
 
     samples = []
-    for sample_dir in sorted(p for p in outdir.iterdir() if p.is_dir()):
-        if sample_dir.name in NON_SAMPLE_DIRS:
-            continue
+    # A sample directory holds at least one 0N_ stage folder, so run-level folders
+    # (pipeline_info/, multiqc/, report/, input/, ...) are never listed as samples.
+    for sample_dir in L.sample_dirs(outdir):
         artifacts = _sample_artifacts(sample_dir, outdir, ref_ids)
         if not artifacts:
             continue  # not a sample dir (no recognised outputs)
