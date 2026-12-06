@@ -64,6 +64,16 @@ def writeManifestInputs() {
         producer_version : workflow.manifest.version,
         software_versions: 'pipeline_info/software_versions.yml',
         organism         : params.organism ?: [:],
+        // Run settings the report shows (bin/virowatch_report.py); recorded here so they
+        // are not reconstructed from the launch command in .nextflow.log
+        settings         : [
+            medaka_model      : params.medaka_model,
+            flye_mode         : params.flye_mode ?: 'meta',
+            chopper           : params.chopper,
+            kraken2_db        : params.kraken2_db ?: null,
+            kraken2_confidence: params.kraken2_confidence,
+            mapping_reference : params.mapping_reference ?: null
+        ],
         references       : (params.references ?: []).collect { r ->
             def m = [id: r.id, accession: r.accession]
             if (r.name) m.name = r.name

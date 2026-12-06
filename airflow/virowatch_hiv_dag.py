@@ -162,7 +162,7 @@ with DAG(
     assembly = BashOperator(
         task_id="assembly",
         bash_command=_nf("assembly"),
-        doc_md="Flye (--nano-hq --meta). Publishes draft assembly to 01_flye/.",
+        doc_md="Flye (--nano-hq, plus --meta unless --flye_mode isolate). Publishes draft assembly to 01_flye/.",
     )
 
     polish_consensus = BashOperator(
