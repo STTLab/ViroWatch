@@ -1,0 +1,32 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/STTLab/virowatch-hiv/main/assets/schema_input.json",
+    "title": "ViroWatch-HIV sample sheet schema",
+    "description": "Schema validating the CSV samplesheet passed to --input.",
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_\\-\\.]+$",
+                "errorMessage": "sample must be non-empty and contain only alphanumerics, dashes, dots, or underscores"
+            },
+            "fastq": {
+                "type": "string",
+                "pattern": "^\\S+\\.f(ast)?q(\\.gz)?$",
+                "errorMessage": "fastq must be a path ending in .fastq, .fq, .fastq.gz, or .fq.gz"
+            },
+            "patient_id": {
+                "type": "string",
+                "description": "Optional patient identifier for nosograph-py graph loading"
+            },
+            "specimen_id": {
+                "type": "string",
+                "description": "Optional specimen identifier for nosograph-py graph loading"
+            }
+        },
+        "required": ["sample", "fastq"],
+        "additionalProperties": false
+    }
+}

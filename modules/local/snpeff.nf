@@ -1,0 +1,54 @@
+// Annotates variants with SnpEff.
+// Input VCF must already be reheadered and have INFO/END+TYPE filled
+// (handled upstream by BCFTOOLS_PREP).
+// meta must contain: ref_id (for tag), snpeff_db (SnpEff database key).
+
+process SNPEFF {
+    tag "${meta.id}:${meta.ref_id}"
+    label 'process_medium'
+
+    conda "${projectDir}/envs/variants.yaml"
+    container "quay.io/biocontainers/snpeff:5.2--hdfd78af_1"
+
+    input:
+    tuple val(meta), path(vcf)
+    path snpeff_config
+
+    output:
+    tuple val(meta), path("annotated.vcf"),    emit: vcf
+    path "snpeff.stats.csv",                    emit: stats_csv
+    path "snpEff_summary.html",                 emit: stats_html
+    path "snpEff_summary.genes.txt",            emit: stats_genes
+    path "versions.yml",                        emit: versions
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    def args      = task.ext.args ?: ''
+    def snpeff_db = meta.snpeff_db
+    """
+    snpEff ann \\
+        -c ${snpeff_config} \\
+        ${snpeff_db} \\
+        -csvStats snpeff.stats.csv \\
+        -htmlStats snpEff_summary.html \\
+        ${args} \\
+        ${vcf} > annotated.vcf
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        snpeff: \$(snpEff -version 2>&1 | head -1 | sed 's/SnpEff //')
+    END_VERSIONS
+    """
+
+    stub:
+    """
+    touch annotated.vcf snpeff.stats.csv snpEff_summary.html snpEff_summary.genes.txt
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        snpeff: 5.2
+    END_VERSIONS
+    """
+}
