@@ -123,6 +123,21 @@ sample_02,/data/sample_02.fastq.gz
 | `--blast.core_nt_db` | BLAST `core_nt` database prefix |
 | `--blast.los_alamos_db` | BLAST Los Alamos HIV database prefix |
 
+#### Los Alamos BLAST database
+
+Two copies are bundled in `assets/blast/`:
+
+- **Pre-built (recommended):** `LosAlamos_db.tar.gz` has the BLAST index files (66 MB). Extract
+  it to a persistent location and point `--blast.los_alamos_db` at the prefix:
+
+  ```bash
+  tar -xzf assets/blast/LosAlamos_db.tar.gz -C /path/to/blast_dbs/
+  virowatch run ... --blast.los_alamos_db /path/to/blast_dbs/LosAlamos_db
+  ```
+
+- **Rebuild from FASTA:** `LosAlamos_db.gz` is the raw sequence file (20 MB compressed), for
+  rebuilding with custom taxid mappings (`gunzip -c` then `makeblastdb -dbtype nucl`).
+
 Per-reference variant calling is configured in `conf/references.config`.
 HXB2 (K03455.1) and CRF01_AE (AF164485.1) are pre-configured; edit the FASTA paths to
 match your local copies or add additional references. Site-specific defaults for all of
@@ -190,6 +205,7 @@ The knowledge graph is organized into three domains:
 - [`docs/usage.md`](docs/usage.md) — full usage guide, parameters, profiles, output layout
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — pipeline architecture, dataflow, design decisions
 - [`CHANGELOG.md`](CHANGELOG.md) — version history
+- [Wiki](https://github.com/STTLab/ViroWatch/wiki) (also the `wiki/` submodule): [Pipeline Quick-Start](https://github.com/STTLab/ViroWatch/wiki/Pipeline-Tutorial), [Knowledge graph Tutorial](https://github.com/STTLab/ViroWatch/wiki/Knowledge-graph-Tutorial)
 
 ## Figure 1 — Pipeline overview
 
@@ -202,3 +218,20 @@ The knowledge graph is organized into three domains:
 | ![Figure 2: Knowledge graph schema](./README/Images/figure_2.png?raw=true "Figure 2")
 |:--
 | *Figure 2:* Three-domain knowledge graph linking clinical, patient, and genomic data in Neo4j.
+
+---
+
+## Citation
+
+Wattanasombat S, Tongjai S. ViroWatch: HIV-1 Oxford Nanopore Technologies genome surveillance pipeline [computer software]. GitHub; 2026. Available from: https://github.com/STTLab/ViroWatch
+
+## STTLab Members
+
+- Sara Wattanasombat
+- Siripong Tongjai (PI)
+
+Department of Microbiology, Faculty of Medicine, Chiang Mai University, Chiang Mai, 50200 Thailand
+
+## License
+
+Mozilla Public License 2.0 — see [`LICENSE`](LICENSE).
