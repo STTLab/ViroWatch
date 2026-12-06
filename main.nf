@@ -194,6 +194,7 @@ workflow {
             .mix(SEQUENCE_ANALYSES.out.versions)
 
         def ch_qc_files = READ_QC.out.nanostat.map  { meta, d -> d }
+            .mix(READ_QC.out.kraken2.map             { meta, f -> f })
             .mix(MAP_QC.out.qualimap.map             { meta, f -> f })
             .mix(ASSEMBLY.out.info.map               { meta, f -> f })
 

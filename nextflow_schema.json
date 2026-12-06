@@ -73,6 +73,18 @@
                     "default": "r1041_e82_400bps_sup_v5.2.0",
                     "description": "Medaka basecalling model (must match the basecaller used)"
                 },
+                "kraken2_db": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Kraken2 database directory. When set, the filtered reads are classified after NanoStat (optional read-set QC, published to <SID>/00_kraken2/)."
+                },
+                "kraken2_confidence": {
+                    "type": "number",
+                    "default": 0.0,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Kraken2 --confidence score threshold"
+                },
                 "snpeff_config": {
                     "type": "string",
                     "format": "file-path",
