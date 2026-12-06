@@ -310,7 +310,7 @@ nextflow run . -profile test -stub-run --stage variant
 nextflow run . -profile test -stub-run --stage sequence_analyses
 nextflow run . -profile test -stub-run --stage aggregate_qc
 
-# Real e2e (requires real refs in assets/refs/ and a container/conda profile):
+# Real e2e (needs a container/conda profile; assets/refs/ holds the real references):
 nextflow run . -profile test,docker -resume
 
 # Lint (Phase 5):
@@ -318,5 +318,6 @@ nf-core lint
 nf-test run
 ```
 
-Real reference fastas/GFFs needed for e2e: download K03455.1 (HXB2) and AF164485.1 (CRF01_AE)
-from NCBI and replace the stub files in `assets/refs/`.
+`assets/refs/` holds the real K03455.1 (HXB2, 9,719 bp) and AF164485.1 (CRF01_AE, 9,738 bp)
+sequences. `HXB2.gff` is generated from the K03455.1 GenBank CDS features (gene + CDS per
+feature; spliced tat/rev/trs as multi-part CDS); `CRF01_AE.gff` is NCBI's GFF3.
