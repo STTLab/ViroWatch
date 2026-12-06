@@ -39,7 +39,7 @@
                 "stage": {
                     "type": "string",
                     "default": "all",
-                    "enum": ["all", "read_qc", "map_qc", "assembly", "polish_consensus", "variant", "sequence_analyses", "aggregate_qc"],
+                    "enum": ["all", "read_qc", "map_qc", "assembly", "polish_consensus", "variant", "sequence_analyses", "aggregate_qc", "report"],
                     "description": "Stage selector: run the full pipeline ('all') or a single stage for Airflow-staged execution"
                 }
             }
@@ -90,6 +90,24 @@
                     "minimum": 0,
                     "maximum": 1,
                     "description": "Kraken2 --confidence score threshold"
+                },
+                "report": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Build the run report (<outdir>/report/: index.html, samples/<SID>.html, report_data.json) at the end of a full run"
+                },
+                "report_hxb2": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "HXB2 (K03455.1) FASTA for the report's genome map. Default: the HXB2 entry of params.references, else assets/refs/HXB2.fa"
+                },
+                "report_blastn": {
+                    "type": "string",
+                    "description": "blastn executable for the report built at the end of a full run (default: blastn on PATH). --stage report uses envs/report.yaml"
+                },
+                "report_bandage": {
+                    "type": "string",
+                    "description": "Bandage executable; when set, the report includes assembly graph images"
                 },
                 "snpeff_config": {
                     "type": "string",

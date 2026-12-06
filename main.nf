@@ -11,6 +11,7 @@ include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
 include { VARIANT          } from './subworkflows/local/variant'
 include { SEQUENCE_ANALYSES } from './subworkflows/local/sequence_analyses'
 include { AGGREGATE_QC     } from './subworkflows/local/aggregate_qc'
+include { VIROWATCH_REPORT } from './modules/local/virowatch_report'
 include {
     SAMPLESHEET_TO_CHANNEL
     STAGE_IO_FILTERED_FQ
@@ -85,6 +86,14 @@ def writeManifestInputs() {
     f.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inputs)) + '\n'
 }
 
+// HXB2 FASTA for the run report's genome map: --report_hxb2, else the HXB2 entry of
+// params.references, else the bundled assets/refs/HXB2.fa.
+def reportHxb2() {
+    if (params.report_hxb2) return params.report_hxb2
+    def ref = (params.references ?: []).find { r -> r.id == 'HXB2' && r.fasta }
+    return ref ? ref.fasta : "${projectDir}/assets/refs/HXB2.fa"
+}
+
 // ── Entry workflow ────────────────────────────────────────────────────────────
 // Use --stage <name> to run a single stage (for Airflow --resume mode).
 // Default (params.stage = 'all') chains all four stages in one run.
@@ -94,6 +103,8 @@ def writeManifestInputs() {
 //   nextflow run . --stage map_qc          --outdir <outdir> -resume
 //   nextflow run . --stage assembly        --outdir <outdir> -resume
 //   nextflow run . --stage polish_consensus --outdir <outdir> -resume
+//   ... variant, sequence_analyses, aggregate_qc, then (after emit_manifest.py):
+//   nextflow run . --stage report          --outdir <outdir>
 //
 // End-to-end / CI:
 //   nextflow run . -profile test,docker    (no --stage)
@@ -103,7 +114,9 @@ workflow {
     def stage = params.stage ?: 'all'
 
     // Self-describe the run up front (values are fixed for the run) for the emitter.
-    writeManifestInputs()
+    // Not for `--stage report`: it only reads a finished outdir (possibly from an older
+    // run), and must not replace that run's recorded run_id, producer or settings.
+    if (stage != 'report') writeManifestInputs()
 
     // Direct-CLI path: a full `nextflow run` emits the NosoGraph manifest itself once
     // publishing is complete. Airflow runs individual `--stage` tasks (never 'all') and
@@ -116,6 +129,10 @@ workflow {
     def outDir    = params.outdir
     def losAlamos = params.blast?.los_alamos_db
     def taxdbDir  = params.blast?.taxdb
+    def doReport  = params.report
+    def repHxb2   = reportHxb2()
+    def repBlastn = params.report_blastn
+    def repBandage = params.report_bandage
     workflow.onComplete {
         if (stage == 'all' && wfMeta.success) {
             def cmd = ['python3', "${projDir}/bin/emit_manifest.py",
@@ -127,6 +144,18 @@ workflow {
             proc.waitForProcessOutput(System.out, System.err)
             if (proc.exitValue() != 0)
                 logger.warn "[ViroWatch] manifest emission failed (exit ${proc.exitValue()})"
+            // Run report after the manifest (it reads manifest.json). Stdlib-only Python;
+            // blastn from --report_blastn or PATH (without it the HXB2 map is left out).
+            if (doReport) {
+                def rcmd = ['python3', "${projDir}/bin/virowatch_report.py", '--outdir', "${outDir}",
+                            '--hxb2', "${repHxb2}"]
+                if (repBlastn)  rcmd += ['--blastn', "${repBlastn}"]
+                if (repBandage) rcmd += ['--bandage', "${repBandage}"]
+                def rp = rcmd.execute()
+                rp.waitForProcessOutput(System.out, System.err)
+                if (rp.exitValue() != 0)
+                    logger.warn "[ViroWatch] run report failed (exit ${rp.exitValue()})"
+            }
         }
     }
 
@@ -173,6 +202,13 @@ workflow {
             STAGE_IO_CONSENSUS.out.consensus,
             Channel.of(file(params.outdir)),
             Channel.empty()
+        )
+
+    } else if (stage == 'report') {
+        // Stage 8: run report from the published outdir (after aggregate_qc + emit_manifest)
+        VIROWATCH_REPORT(
+            Channel.of(file(params.outdir, checkIfExists: true)),
+            Channel.of(file(reportHxb2(), checkIfExists: true))
         )
 
     } else {

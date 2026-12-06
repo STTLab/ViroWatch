@@ -210,6 +210,15 @@ with DAG(
                "NosoGraph side.",
     )
 
+    # Run report (bin/virowatch_report.py via --stage report): HTML pages and
+    # report_data.json in <outdir>/report/. Reads manifest.json, so it runs last.
+    report = BashOperator(
+        task_id="report",
+        bash_command=_nf("report"),
+        doc_md="Run report from the published outdir: index.html, samples/<SID>.html, "
+               "report_data.json (assets/report/virowatch_report.d.ts). Sample IDs only.",
+    )
+
     # ------------------------------------------------------------------
     # Dependencies
     # ------------------------------------------------------------------
@@ -218,4 +227,4 @@ with DAG(
     assembly >> polish_consensus
     polish_consensus >> [variant, sequence_analyses]
     [map_qc, variant, sequence_analyses] >> aggregate_qc
-    aggregate_qc >> emit_manifest
+    aggregate_qc >> emit_manifest >> report
