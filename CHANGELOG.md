@@ -1,5 +1,47 @@
 # ViroWatch-HIV Changelog
 
+## [0.2.0] - unreleased
+
+ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0
+(one Nextflow process running `bin/virowatch_run.sh`) and the 1.0.0dev nf-core rewrite below.
+0.2.0 joins them in one merge commit and continues the nf-core pipeline; v0.1.0's history and
+tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released).
+
+### Changed
+
+- **Pipeline:** the nf-core DSL2 pipeline (stages, `0N_` layout, Airflow DAG, NosoGraph run
+  manifest) replaces the `bin/virowatch_run.sh` monolith.
+- **Output layout differs from v0.1.0:** `00_nanostat/`, `01_flye/`, `03_medaka_consensus/`,
+  `05_blast/`, `05_medaka_variant/<REF>/`, `sierrapy_result.0json`. v0.1.0 used `nanostat/`,
+  `flye/`, `medaka_consensus/`, `blast/`, `variants/`, `sierrapy.json`, so v0.1.0 outputs need
+  path mapping to be read by 0.2.0 tools.
+- **References:** `assets/refs/` now holds the real K03455.1 (HXB2) and AF164485.1 (CRF01_AE)
+  instead of 139 bp placeholders. `HXB2.gff` is generated from the GenBank CDS features.
+- **Licence:** MPL-2.0 (from v0.1.0).
+- **Folder names** are defined once in `bin/virowatch_layout.py`, used by `emit_manifest.py` and
+  the report.
+
+### Added
+
+- **Kraken2 read QC** (from v0.1.0), optional (`--kraken2_db`, `--kraken2_confidence`) → `<SID>/00_kraken2/`.
+- **`--flye_mode meta|isolate`** (default meta, unchanged behaviour).
+- **Recorded run settings:** `manifest_inputs.json` gains `settings` (medaka model, Flye mode,
+  chopper, Kraken2, mapping reference).
+- **Run report** (`bin/virowatch_report.py`): `<outdir>/report/` with `index.html`, one page per
+  sample and `report_data.json`.
+  - Types: `assets/report/virowatch_report.d.ts`; contract: `docs/REPORT_CONTRACT.md`.
+  - Runs at the end of a full run, as `--stage report`, and as an Airflow task.
+  - Sample IDs only; no patient data.
+- **From v0.1.0:** pre-built Los Alamos BLAST DB (`assets/blast/LosAlamos_db.tar.gz`), wiki
+  submodule, citation.
+
+### Not carried over from v0.1.0
+
+- `report/kg_export.py`, `report/meta_kg_export.py` and the Cypher templates (graph CSV export).
+  Graph loading goes through the NosoGraph run manifest.
+- `report/render.py` with `--vl_csv`/`--cd4_csv`: patient data is not read by the pipeline. The
+  clinical report is still to be designed.
+
 ## [1.0.0dev] - 2026-06-14
 
 ### Added

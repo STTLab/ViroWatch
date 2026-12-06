@@ -36,13 +36,14 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 
 | Stage | Tools | Output |
 |---|---|---|
-| `read_qc` | SeqKit rmdup → Chopper → NanoStat | filtered reads + QC stats |
+| `read_qc` | SeqKit rmdup → Chopper → NanoStat (→ Kraken2, optional) | filtered reads + QC stats |
 | `map_qc` | Minimap2 → Qualimap BamQC | mapping metrics and coverage |
-| `assembly` | Flye (meta-HQ) | draft assembly (1 contig per genome region) |
+| `assembly` | Flye (`--flye_mode meta` default, or `isolate`) | draft assembly (1 contig per genome region) |
 | `polish_consensus` | Racon ×3 → Medaka | polished consensus FASTA |
 | `variant` | Medaka-variant → bcftools → SnpEff | annotated VCF per reference |
 | `sequence_analyses` | SierraPy (Stanford HIVDB) + BLASTN | drug-resistance JSON + BLAST TSV/JSON |
 | `aggregate_qc` | QUAST + MultiQC | assembly stats + aggregated QC report |
+| `report` | `bin/virowatch_report.py` | run report: `report/index.html`, one page per sample, `report_data.json` |
 
 ### Quick Start
 
@@ -122,6 +123,9 @@ sample_02,/data/sample_02.fastq.gz
 | `--snpeff_datadir` | Directory containing the SnpEff database files (e.g. `data/K03455/`) |
 | `--blast.core_nt_db` | BLAST `core_nt` database prefix |
 | `--blast.los_alamos_db` | BLAST Los Alamos HIV database prefix |
+| `--flye_mode` | `meta` (default, `flye --meta`) or `isolate` |
+| `--kraken2_db` | Kraken2 database; turns on taxonomic read QC (`--kraken2_confidence`, default 0.0) |
+| `--report` / `--report_bandage` | run report at the end of a full run (default on) / Bandage for graph images |
 
 #### Los Alamos BLAST database
 
@@ -161,6 +165,7 @@ All outputs follow the `0N_` per-sample layout under `<outdir>/`:
 │   ├── <sample>.dedup.fq.gz
 │   ├── <sample>.filtered.fq.gz
 │   ├── 00_nanostat/<sample>/
+│   ├── 00_kraken2/            (with --kraken2_db)
 │   ├── 00_qualimap/
 │   ├── 01_flye/
 │   ├── 02_racon/
@@ -170,7 +175,9 @@ All outputs follow the `0N_` per-sample layout under `<outdir>/`:
 │   ├── 05_medaka_variant/<REF>/
 │   └── sierrapy_result.0json
 ├── multiqc/
-└── pipeline_info/
+├── pipeline_info/
+├── manifest.json            (NosoGraph run manifest)
+└── report/                  (run report: index.html, samples/, report_data.json)
 ```
 
 This layout is a **stable contract** consumed by `nosograph-py` for graph ingestion.
@@ -204,6 +211,7 @@ The knowledge graph is organized into three domains:
 
 - [`docs/usage.md`](docs/usage.md) — full usage guide, parameters, profiles, output layout
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — pipeline architecture, dataflow, design decisions
+- [`docs/REPORT_CONTRACT.md`](docs/REPORT_CONTRACT.md) — run report: inputs, `report_data.json` contract ([types](assets/report/virowatch_report.d.ts)), privacy rule
 - [`CHANGELOG.md`](CHANGELOG.md) — version history
 - [Wiki](https://github.com/STTLab/ViroWatch/wiki) (also the `wiki/` submodule): [Pipeline Quick-Start](https://github.com/STTLab/ViroWatch/wiki/Pipeline-Tutorial), [Knowledge graph Tutorial](https://github.com/STTLab/ViroWatch/wiki/Knowledge-graph-Tutorial)
 

@@ -135,13 +135,16 @@ channels from `params.outdir` globs), not in-memory channels — this is what ma
 
 ## Output contract (`0N_` layout)
 
-`nosograph-py` locates all inputs by this layout. **Do not drift from it.**
+`nosograph-py` locates all inputs by this layout. **Do not drift from it.** The folder names are
+defined once in `bin/virowatch_layout.py` (used by `emit_manifest.py` and `virowatch_report.py`);
+change that module and this table together.
 
 | Path (under `<outdir>/<SID>/`) | Tool | Key files |
 |---|---|---|
 | `<SID>.dedup.fq.gz` | seqkit rmdup | deduplicated reads |
 | `<SID>.filtered.fq.gz` | chopper | quality/length-filtered reads |
 | `00_nanostat/<SID>/` | NanoStat | read-QC text summary |
+| `00_kraken2/` | Kraken2 *(optional, 0.2.0; with `--kraken2_db`)* | `<SID>.kraken2.report.txt` |
 | `00_qualimap/` | Qualimap BamQC + comp-counts | `genome_results.txt`, `qualimapReport.html`, `comp-counts.counts` |
 | `01_flye/` | Flye | `assembly.fasta`, `assembly_info.txt`, `assembly_graph.gfa` |
 | `02_racon/` | Racon ×3 | `racon_iter_{1,2,3}.fa`, `final_polished.fa`, `overlap_iter_*.paf` |
@@ -156,6 +159,8 @@ Run-level outputs (not under `<SID>/`):
 | Path (under `<outdir>/`) | Tool | Key files |
 |---|---|---|
 | `multiqc/` | MultiQC *(Phase 3)* | `multiqc_report.html`, `multiqc_data/` |
+| `manifest.json` | `bin/emit_manifest.py` | NosoGraph run manifest |
+| `report/` | `bin/virowatch_report.py` *(0.2.0)* | `index.html`, `samples/<SID>.html`, `report_data.json` (see `docs/REPORT_CONTRACT.md`) |
 | `pipeline_info/` | CUSTOM_DUMPSOFTWAREVERSIONS *(Phase 3)* + NF built-ins | `software_versions.yml`, `execution_timeline.html`, `execution_report.html` |
 
 References: **K03455.1** (HXB2) and **AF164485.1** (CRF01_AE). Both are config-driven via
