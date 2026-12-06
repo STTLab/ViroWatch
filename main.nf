@@ -52,6 +52,29 @@ def refsChannel() {
         }
 }
 
+// Self-describe the run for the NosoGraph manifest emitter (bin/emit_manifest.py).
+// Writing run_id/producer/organism/references to the outdir makes the emitter
+// orchestrator-agnostic: it only needs --outdir, regardless of who launched the run.
+// run_id defaults to the Nextflow session id (the common engine in CLI and Airflow);
+// any orchestrator can still override it via emit_manifest.py --run-id.
+def writeManifestInputs() {
+    def inputs = [
+        run_id           : workflow.sessionId,
+        producer_name    : workflow.manifest.name?.tokenize('/')?.last() ?: workflow.manifest.name,
+        producer_version : workflow.manifest.version,
+        software_versions: 'pipeline_info/software_versions.yml',
+        organism         : params.organism ?: [:],
+        references       : (params.references ?: []).collect { r ->
+            def m = [id: r.id, accession: r.accession]
+            if (r.name) m.name = r.name
+            m
+        }
+    ]
+    def f = file("${params.outdir}/pipeline_info/manifest_inputs.json")
+    f.parent.mkdirs()
+    f.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inputs)) + '\n'
+}
+
 // ── Entry workflow ────────────────────────────────────────────────────────────
 // Use --stage <name> to run a single stage (for Airflow --resume mode).
 // Default (params.stage = 'all') chains all four stages in one run.
@@ -68,6 +91,34 @@ def refsChannel() {
 workflow {
 
     def stage = params.stage ?: 'all'
+
+    // Self-describe the run up front (values are fixed for the run) for the emitter.
+    writeManifestInputs()
+
+    // Direct-CLI path: a full `nextflow run` emits the NosoGraph manifest itself once
+    // publishing is complete. Airflow runs individual `--stage` tasks (never 'all') and
+    // emits via its own post-aggregate_qc task instead, so the two paths never overlap.
+    // The implicit `workflow`/`log`/`projectDir`/`params` do not resolve inside the
+    // onComplete closure, so capture what we need as locals here first.
+    def wfMeta    = workflow
+    def logger    = log
+    def projDir   = projectDir
+    def outDir    = params.outdir
+    def losAlamos = params.blast?.los_alamos_db
+    def taxdbDir  = params.blast?.taxdb
+    workflow.onComplete {
+        if (stage == 'all' && wfMeta.success) {
+            def cmd = ['python3', "${projDir}/bin/emit_manifest.py",
+                       '--outdir', "${outDir}",
+                       '--cache', "${outDir}/pipeline_info/taxid_cache.json"]
+            if (losAlamos) cmd += ['--taxid-db', "${losAlamos}"]
+            if (taxdbDir)  cmd += ['--taxdb', "${taxdbDir}"]
+            def proc = cmd.execute()
+            proc.waitForProcessOutput(System.out, System.err)
+            if (proc.exitValue() != 0)
+                logger.warn "[ViroWatch] manifest emission failed (exit ${proc.exitValue()})"
+        }
+    }
 
     if (stage == 'read_qc') {
         // Stage 1: deduplicate → quality filter → NanoStat QC

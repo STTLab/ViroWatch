@@ -12,6 +12,10 @@
 - **Phase 5:** nf-core lint clean (0 failures, 133 passed); e2e validated with 5 real ONT HIV-1 samples; `site` profile for pre-built micromamba environments; resource labels right-sized for viral genomes
 - `--stage` dispatch (replaces deprecated `-entry`); Airflow uses `--stage <name>`
 - Per-sample output layout `0N_` stable contract for `nosograph-py` ingestion
+- **NosoGraph Run Manifest emission:** `bin/emit_manifest.py` scans the completed outdir and writes `manifest.json` (organism, references id→accession, per-sample artifacts). Decouples the graph layer from ViroWatch's internal layout; ViroWatch stays graph-unaware and PII-free. `params.organism` added; reference `name` added to `conf/references.config`. Spec owned by NosoGraph (`nosograph-py/docs/MANIFEST.md`)
+  - **Orchestrator-agnostic, dual-mode.** The pipeline self-describes the run in `pipeline_info/manifest_inputs.json` (`run_id`, producer name/version from `manifest{}`, organism + references from config), so the emitter needs only `--outdir`. A direct `nextflow run` (stage `all`) emits the manifest itself via `workflow.onComplete`; Airflow runs per-stage tasks (never `all`) and emits via its post-`aggregate_qc` task — the two paths never overlap. Any explicit flag (`--references`/`--organism`/`--run-id`/`--producer-*`) overrides the inputs file, so any orchestrator can inject its own run id
+  - `producer.run_id` defaults to the **Nextflow session id** (the common engine in both modes); overridable via `emit_manifest.py --run-id`
+  - Organism `taxid`/`sciname` resolved from the reference accession via `blastdbcmd` against the **los_alamos** DB (order: cache → BLAST → configured organism fallback, with a warning); successful lookups memoised to `pipeline_info/taxid_cache.json`. Degrades gracefully (no `--taxid-db`, missing `blastdbcmd`, or unindexed accession → config fallback), so CI/stub runs are unaffected
 - nf-core lint configuration (`.nf-core.yml`) suppressing community-pipeline-only infrastructure checks
 - `conf/site.config` mapping all 16 processes to pre-built micromamba environments
 

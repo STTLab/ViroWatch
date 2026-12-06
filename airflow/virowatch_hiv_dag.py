@@ -100,6 +100,21 @@ with DAG(
             type="string",
             description="Extra nextflow flags appended to every stage (e.g. --medaka_model r1041_e82_400bps_sup_v5.2.0)",
         ),
+        # NosoGraph run-manifest emission. references/organism/run_id/producer come
+        # from the run's own pipeline_info/manifest_inputs.json (written by the pipeline
+        # from nextflow.config), so they live in one place. These params only supply the
+        # site-specific BLAST infra used for accession→taxid resolution; empty = skip the
+        # lookup and use the configured organism.
+        "manifest_taxid_db": Param(
+            "",
+            type="string",
+            description="los_alamos BLAST DB for accession→taxid resolution (blastdbcmd)",
+        ),
+        "manifest_taxdb": Param(
+            "",
+            type="string",
+            description="BLASTDB taxonomy directory (provides scientific names)",
+        ),
     },
     tags=["virowatch", "hiv", "nextflow", "ont"],
 ) as dag:
@@ -177,6 +192,24 @@ with DAG(
         doc_md="QUAST on consensus → software versions manifest → MultiQC over full outdir. Publishes to 04_quast/, multiqc/, pipeline_info/.",
     )
 
+    # emit_manifest scans the *completed* outdir and writes manifest.json (the
+    # NosoGraph ingestion contract). Run last, after all publishing is done, so
+    # the scan is race-free. This is pure producer work — no graph access, no PII;
+    # NosoGraph pulls the manifest separately to load the graph.
+    emit_manifest = BashOperator(
+        task_id="emit_manifest",
+        bash_command=(
+            "python3 {{ params.pipeline_dir }}/bin/emit_manifest.py"
+            " --outdir '{{ params.outdir }}'"
+            " --taxid-db '{{ params.manifest_taxid_db }}'"
+            " --taxdb '{{ params.manifest_taxdb }}'"
+            " --cache '{{ params.outdir }}/pipeline_info/taxid_cache.json'"
+        ),
+        doc_md="Scan the published outdir and write manifest.json (NosoGraph Run "
+               "Manifest). Producer-side only; downstream graph ingestion is on the "
+               "NosoGraph side.",
+    )
+
     # ------------------------------------------------------------------
     # Dependencies
     # ------------------------------------------------------------------
@@ -185,3 +218,4 @@ with DAG(
     assembly >> polish_consensus
     polish_consensus >> [variant, sequence_analyses]
     [map_qc, variant, sequence_analyses] >> aggregate_qc
+    aggregate_qc >> emit_manifest
