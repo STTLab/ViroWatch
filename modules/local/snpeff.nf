@@ -12,7 +12,8 @@ process SNPEFF {
 
     input:
     tuple val(meta), path(vcf)
-    path snpeff_config  // [] when not configured
+    path snpeff_config                       // [] when not configured
+    path snpeff_datadir, stageAs: 'snpeff_data'  // [] when not configured
 
     output:
     tuple val(meta), path("annotated.vcf"),    emit: vcf
@@ -25,10 +26,12 @@ process SNPEFF {
     def args      = task.ext.args ?: ''
     def snpeff_db = meta.snpeff_db
     // No --snpeff_config: omit -c so SnpEff uses its bundled config
+    def datadir   = snpeff_datadir ? "-dataDir \$PWD/${snpeff_datadir}" : ''
     def config    = snpeff_config ? "-c ${snpeff_config}" : ''
     """
     snpEff ann \\
         ${config} \\
+        ${datadir} \\
         ${snpeff_db} \\
         -csvStats snpeff.stats.csv \\
         -htmlStats snpEff_summary.html \\
@@ -37,7 +40,7 @@ process SNPEFF {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        snpeff: \$(snpEff -version 2>&1 | head -1 | sed 's/SnpEff //')
+        snpeff: \$(snpEff -version 2>&1 | head -1 | cut -f2)
     END_VERSIONS
     """
 

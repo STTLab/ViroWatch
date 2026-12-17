@@ -43,7 +43,7 @@ process QUALIMAP_BAMQC {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        qualimap: \$(qualimap 2>&1 | grep -oP '(?<=QualiMap )\\S+' | head -1)
+        qualimap: \$(qualimap 2>&1 | sed -n 's/^QualiMap v\\.//p' | head -1)
     END_VERSIONS
     """
 

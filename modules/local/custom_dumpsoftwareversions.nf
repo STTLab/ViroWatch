@@ -19,7 +19,7 @@ process CUSTOM_DUMPSOFTWAREVERSIONS {
     script:
     """
     cat > _dump_versions.py << 'PYEOF'
-import yaml, glob
+import sys, yaml, glob
 
 # Files are staged as <index>/versions.yml to avoid basename collisions
 combined = {}
@@ -29,8 +29,8 @@ for f in sorted(glob.glob("*/versions.yml") + glob.glob("*/versions.yaml")):
         for proc, tools in data.items():
             if isinstance(tools, dict):
                 combined.setdefault(proc, {}).update(tools)
-    except Exception:
-        pass
+    except Exception as e:
+        print("versions not read from {}: {}".format(f, e), file=sys.stderr)
 
 with open("software_versions.yml", "w") as fh:
     yaml.dump(combined, fh, default_flow_style=False, sort_keys=True)

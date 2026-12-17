@@ -39,7 +39,14 @@ workflow SEQUENCE_ANALYSES {
                  "Set --blast.core_nt_db and/or --blast.los_alamos_db to enable it."
     }
 
+    db_specs.findAll { spec -> spec.db }.each { spec ->
+        if (!files("${spec.db}.n*"))
+            error "--blast.${spec.db_id}_db: no BLAST nucleotide database at '${spec.db}' " +
+                  "(expected files such as ${file(spec.db).name}.nsq or .nal)"
+    }
+
     def ch_dbs = channel.fromList(db_specs)
+    def taxdb  = params.blast.taxdb ? file(params.blast.taxdb, checkIfExists: true) : []
 
     ch_blast_input = ch_consensus
         .combine(ch_dbs)
@@ -47,13 +54,13 @@ workflow SEQUENCE_ANALYSES {
             def blast_meta = [
                 id:      sample_meta.id,
                 db_id:   db_spec.db_id,
-                db:      db_spec.db,
+                db_name: db_spec.db ? file(db_spec.db).name : 'stub_db',
                 tsv_fmt: db_spec.tsv_fmt
             ]
-            [blast_meta, consensus_fa]
+            [blast_meta, consensus_fa, db_spec.db ? file(db_spec.db).parent : []]
         }
 
-    BLASTN(ch_blast_input)
+    BLASTN(ch_blast_input, taxdb)
     ch_versions = ch_versions.mix(BLASTN.out.versions.first())
 
     emit:

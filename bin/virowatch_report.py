@@ -312,11 +312,11 @@ def short_p(p):
     return f"{AA3.get(a, a)}{n}{AA3.get(b, b)}{rest}"
 
 
-def variants(sd: Path) -> list:
+def variants(sd: Path, notes: list) -> list:
     out = []
     for ref, vcf in L.variant_vcfs(sd).items():
         opener = gzip.open if vcf.suffix == '.gz' else open
-        accs, rows = [], []
+        accs, rows, names = [], [], set()
         with opener(vcf, 'rt') as fh:
             for line in fh:
                 if line.startswith('##contig=<ID='):
@@ -332,10 +332,15 @@ def variants(sd: Path) -> list:
                 eff = []
                 for e in kv.get('ANN', '').split(','):
                     x = e.split('|')
+                    if len(x) > 6:
+                        names.add(x[3] if ref == 'HXB2' else x[6])
                     if len(x) > 10 and x[2] in ('HIGH', 'MODERATE'):
                         eff.append(dict(effect=x[1], impact=x[2], gene=x[3], feature=x[6], hgvs_c=x[9], hgvs_p=x[10]))
                 rows.append(dict(pos=pos, ref=r, alt=a, qual=qual, filter=flt, dp=dp, af=af,
                                  type='SNP' if len(r) == len(a) == 1 else 'indel', effects=eff))
+        if names and not names & set(DRUG_GENE):
+            notes.append(f'{sd.name}: the SnpEff database used for {ref} has no PR, RT or IN genes, so mutations in them '
+                         f'are not listed for {ref} ("none" in that table does not mean that there are none).')
         local = collections.defaultdict(list)
         ann = []
         for x in rows:
@@ -461,7 +466,7 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
                 mapping_qc=guarded(notes, sid, 'Qualimap results', mapping_qc, sd, run['settings']),
                 assembly_qc=guarded(notes, sid, 'QUAST report', assembly_qc, sd), contigs=contigs,
                 assembly_graph=graph, hxb2_map=hxmap, drug_resistance=sier,
-                variants=guarded(notes, sid, 'medaka/SnpEff VCF', variants, sd, default=[]))
+                variants=guarded(notes, sid, 'medaka/SnpEff VCF', variants, sd, notes, default=[]))
 
 
 def collect(outdir: Path, out: Path, hxb2, blastn, bandage) -> dict:

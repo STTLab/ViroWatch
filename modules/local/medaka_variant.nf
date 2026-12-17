@@ -21,9 +21,13 @@ process MEDAKA_VARIANT {
     script:
     def args   = task.ext.args ?: ''
     """
+    # medaka writes .fai/.mmi files next to the reference: use a private copy, so that
+    # parallel tasks do not write to the shared reference folder
+    cp -L ${ref_fasta} reference.fa
+
     medaka_variant \\
         -i ${reads} \\
-        -r ${ref_fasta} \\
+        -r reference.fa \\
         -o medaka_var_out \\
         -t ${task.cpus} \\
         ${args}

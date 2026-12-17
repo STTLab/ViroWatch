@@ -47,7 +47,7 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
   sierrapy, blast, minimap2/racon), and the report image had no Python. All now use
   `quay.io/biocontainers` images.
 - **`--max_cpus`, `--max_memory`, `--max_time`** had no effect; they are now ceilings.
-- **`--chopper.q 12`** (or any single chopper value) set the other two to `null`.
+- **`--chopper.q 12`** (or any single chopper or blast value) set the others to `null`.
 - **BLAST databases and SnpEff config that are not set** were passed on as `NO_DB` and
   `NO_SNPEFF_CONFIG`, which failed the run. BLASTN now skips an unset database; SnpEff uses its own
   config.
@@ -55,8 +55,16 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
 - **`00_qualimap/`** lacked `qualimapReport.html` and `comp-counts.counts`, which the output contract lists.
 - **`multiqc/` and `software_versions.yml`** ignored an `outdir` set by a profile (`-profile test`
   wrote them to `./results`).
+- **BLAST databases, taxonomy folder and SnpEff data folder** could not be seen by the tools under
+  docker/singularity; they are now process inputs. A wrong database path stops the run at the start.
+- **Medaka** wrote index files next to the reference, where parallel samples could overwrite each
+  other's; each task now uses its own copy.
+- **`-profile test,docker`** filtered out every test read; the test profile now has its own chopper
+  settings, and the run passes with real tools (21 tasks, one BLAST database).
+- **`software_versions.yml`** had no SnpEff entry and an empty Qualimap version.
 - **`bin/virowatch` on macOS** rejected every input file (it needed GNU `realpath`).
-- **Run report:** a `--hxb2` path that does not exist no longer stops it.
+- **Run report:** a `--hxb2` path that does not exist no longer stops it. A note is added when the
+  SnpEff database has no PR/RT/IN genes, where the mutation table would only say "none".
 
 ### Not carried over from v0.1.0
 

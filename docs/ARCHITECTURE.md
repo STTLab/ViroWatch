@@ -282,6 +282,9 @@ Versions match between conda and containers except for RACON: no published image
 
 - `bgzip --index` does not re-index an existing BGZF file; use `bgzip -r` (`annotate_genes.nf`).
 - SnpEff cannot read binary BCF: give it VCF (`bcftools -Ov` or `-Oz`).
+- A host folder a tool needs (database, data directory) must be a process input, not a path in
+  `params` used in the script: containers only see the work folder and the inputs.
+- medaka writes `.fai`/`.mmi` files next to the reference: give it a copy (`medaka_variant.nf`).
 - A container must have every tool its script calls; under docker/singularity the conda env is
   ignored. `-stub-run` does not catch a missing tool or an image tag that does not exist, so check
   a new tag against the registry.
@@ -372,8 +375,10 @@ nextflow run . -profile test -stub-run --stage sequence_analyses
 nextflow run . -profile test -stub-run --stage aggregate_qc
 nextflow run . -profile test -stub-run --stage report
 
-# Real e2e (needs a container/conda profile; assets/refs/ holds the real references):
-nextflow run . -profile test,docker -resume
+# Small real run (100 simulated reads). Variant annotation needs a SnpEff config and data folder
+# with K03455 and AF164485; BLAST runs only with a database:
+nextflow run . -profile test,docker -resume \
+  --snpeff_config /path/to/snpEff.config --snpeff_datadir /path/to/snpeff/data
 
 # Lint:
 nextflow lint .

@@ -40,7 +40,8 @@ workflow VARIANT {
 
     // SnpEff annotation (snpEff container) — receives plain VCF from BCFTOOLS_PREP
     def cfg = params.snpeff_config ? file(params.snpeff_config, checkIfExists: true) : []
-    SNPEFF(BCFTOOLS_PREP.out.vcf, cfg)
+    def datadir = params.snpeff_datadir ? file(params.snpeff_datadir, checkIfExists: true) : []
+    SNPEFF(BCFTOOLS_PREP.out.vcf, cfg, datadir)
     ch_versions = ch_versions.mix(SNPEFF.out.versions.first())
 
     ANNOTATE_GENES(SNPEFF.out.vcf)

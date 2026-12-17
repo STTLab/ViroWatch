@@ -2,8 +2,9 @@
 // JSON (outfmt 15).  Called once per database via a fan-out in the
 // sequence_analyses subworkflow so core_nt and los_alamos run in parallel.
 //
-// meta must contain: id (sample), db_id (database label), db (db path),
-//                    tsv_fmt (outfmt 7 field list).
+// meta must contain: id (sample), db_id (database label), db_name (database
+//                    prefix inside db_dir), tsv_fmt (outfmt 7 field list).
+// The database and taxonomy folders are inputs, so that containers can see them.
 
 process BLASTN {
     tag "${meta.id}:${meta.db_id}"
@@ -13,7 +14,8 @@ process BLASTN {
     container "quay.io/biocontainers/blast:2.16.0--h66d330f_5"
 
     input:
-    tuple val(meta), path(consensus)
+    tuple val(meta), path(consensus), path(db_dir, stageAs: 'blastdb')
+    path taxdb_dir, stageAs: 'taxdb'  // [] when not configured
 
     output:
     tuple val(meta), path("medaka_consensus.fa.${meta.db_id}.blast.tsv"),  emit: tsv
@@ -22,16 +24,14 @@ process BLASTN {
 
     script:
     def args       = task.ext.args ?: ''
-    def db         = meta.db
     def db_id      = meta.db_id
     def tsv_fmt    = meta.tsv_fmt
-    def taxdb      = params.blast.taxdb ?: ''
-    def set_blastdb = taxdb ? "export BLASTDB=${taxdb}" : "# BLASTDB not configured"
+    def set_blastdb = taxdb_dir ? "export BLASTDB=\$PWD/${taxdb_dir}" : "# BLASTDB not configured"
     """
     ${set_blastdb}
 
     blastn -task megablast \\
-        -db ${db} \\
+        -db ${db_dir}/${meta.db_name} \\
         -query ${consensus} \\
         -outfmt 11 \\
         -out ${db_id}.blast.asn \\
