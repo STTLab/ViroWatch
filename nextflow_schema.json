@@ -119,6 +119,34 @@
                     "format": "directory-path",
                     "description": "Path to SnpEff data directory containing pre-built databases. Must be set when snpeff_config points to a config without data.dir defined."
                 }
+            },
+            "$comment": "chopper is nested (--chopper.q 12). It is under patternProperties because nf-core lint rejects nested params listed under properties.",
+            "patternProperties": {
+                "^chopper$": {
+                    "type": "object",
+                    "description": "Chopper read filter. Set one value with e.g. --chopper.q 12; the others keep their defaults",
+                    "properties": {
+                        "q": {
+                            "type": "number",
+                            "default": 10,
+                            "minimum": 0,
+                            "description": "Minimum mean read quality (Phred)"
+                        },
+                        "minlength": {
+                            "type": "integer",
+                            "default": 2000,
+                            "minimum": 1,
+                            "description": "Minimum read length (bp)"
+                        },
+                        "maxlength": {
+                            "type": "integer",
+                            "default": 6000,
+                            "minimum": 1,
+                            "description": "Maximum read length (bp)"
+                        }
+                    },
+                    "additionalProperties": false
+                }
             }
         },
         "max_job_request_options": {

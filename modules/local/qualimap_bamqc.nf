@@ -24,7 +24,12 @@ process QUALIMAP_BAMQC {
 
     script:
     def args   = task.ext.args   ?: ''
+    // Qualimap's launcher gives Java 1200 MB unless JAVA_OPTS is set. 80% of the task
+    // memory leaves room for what Java uses outside the heap.
+    def heap   = task.memory ? (task.memory.toMega() * 0.8) as int : 4096
     """
+    export JAVA_OPTS="-Xms32m -Xmx${heap}m"
+
     qualimap bamqc \\
         -bam ${bam} \\
         -gff ${ref_gff} \\

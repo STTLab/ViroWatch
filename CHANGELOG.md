@@ -38,6 +38,7 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
   - Types: `assets/report/virowatch_report.d.ts`; contract: `docs/REPORT_CONTRACT.md`.
   - Runs at the end of a full run, as `--stage report`, and as an Airflow task.
   - Sample IDs only; no patient data.
+- **Chopper settings** (`q`, `minlength`, `maxlength`) are described in `nextflow_schema.json`.
 - **From v0.1.0:** pre-built Los Alamos BLAST DB (`assets/blast/LosAlamos_db.tar.gz`), wiki
   submodule, citation.
 
@@ -61,6 +62,8 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
   other's; each task now uses its own copy.
 - **`-profile test,docker`** filtered out every test read; the test profile now has its own chopper
   settings, and the run passes with real tools (21 tasks, one BLAST database).
+- **Qualimap** ran out of memory on larger samples (seen at 11.5k reads): its launcher gives Java
+  1,200 MB whatever the task reserves. It now gets 80% of the task memory.
 - **`software_versions.yml`** had no SnpEff entry and an empty Qualimap version.
 - **`bin/virowatch` on macOS** rejected every input file (it needed GNU `realpath`).
 - **Run report:** a `--hxb2` path that does not exist no longer stops it. A note is added when the
