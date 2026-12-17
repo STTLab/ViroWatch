@@ -17,7 +17,7 @@ workflow AGGREGATE_QC {
     ch_all_versions // channel: path (versions.yml files)
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     QUAST(ch_consensus)
     ch_versions = ch_versions.mix(QUAST.out.versions.first())
@@ -30,7 +30,7 @@ workflow AGGREGATE_QC {
 
     // Combine pre-existing QC files + QUAST per-sample dirs + versions summary
     ch_multiqc = ch_qc_files
-        .mix(QUAST.out.quast_dir.map { meta, d -> d })
+        .mix(QUAST.out.quast_dir.map { _meta, d -> d })
         .mix(CUSTOM_DUMPSOFTWAREVERSIONS.out.mqc_yml)
         .collect()
 

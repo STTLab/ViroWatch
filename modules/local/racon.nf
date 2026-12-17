@@ -6,9 +6,9 @@ process RACON {
     tag "$meta.id"
     label 'process_high'
 
-    conda "${projectDir}/envs/assemblers.yaml"
-    // Multi-tool container: minimap2 2.29 + racon 1.5.0
-    container "quay.io/biocontainers/mulled-v2-66534bcbb7031a148b13e2ad42583020b9cd25c4:1679e915ddb9d6b4abda91880c4a3a06854d19d4-0"
+    conda "${moduleDir}/../../envs/assemblers.yaml"
+    // Multi-tool container: minimap2 2.26 + racon 1.5.0 (no published image pairs racon with 2.29)
+    container "quay.io/biocontainers/mulled-v2-2973f577872b788012017f5706a30dd2f5037017:e7faa7a4fc0adc003d6e7a651d0626ddd4602819-0"
 
     input:
     tuple val(meta), path(assembly), path(reads)
@@ -22,11 +22,7 @@ process RACON {
     path "overlap_iter_*.paf",                  emit: overlaps
     path "versions.yml",                        emit: versions
 
-    when:
-    task.ext.when == null || task.ext.when
-
     script:
-    def args   = task.ext.args   ?: ''
     """
     # Iteration 1
     minimap2 -x map-ont -t ${task.cpus} -o overlap_iter_1.paf ${assembly} ${reads}

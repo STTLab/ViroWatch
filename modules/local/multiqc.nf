@@ -5,7 +5,7 @@
 process MULTIQC {
     label 'process_single'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/multiqc:1.28--pyhdfd78af_0"
 
     input:
@@ -15,9 +15,6 @@ process MULTIQC {
     path "multiqc_report.html", emit: report
     path "multiqc_data/",       emit: data
     path "versions.yml",        emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args = task.ext.args ?: ''

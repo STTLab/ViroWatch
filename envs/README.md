@@ -6,10 +6,12 @@ This directory contains Conda/Micromamba environment specifications used by the 
 | ----------------- | ------------------------------------------------------- |
 | `assemblers.yaml` | Assembly and consensus-generation tools                 |
 | `blast.yaml`      | Sequence similarity search and BLAST utilities          |
+| `kraken2.yaml`    | Optional taxonomic read QC (`--kraken2_db`)             |
 | `medaka.yaml`     | Medaka-based polishing and consensus calling            |
 | `qc_tools.yaml`   | Quality-control and reporting tools                     |
+| `report.yaml`     | Run report (Python + BLAST)                             |
 | `sierrapy.yaml`   | SierraPy and related HIV drug-resistance analysis tools |
-| `variants.yaml`   | Variant-calling and variant-processing tools            |
+| `variants.yaml`   | Variant annotation tools (bcftools, SnpEff, htslib)     |
 
 These environments may be created manually with Micromamba/Conda or automatically by the workflow engine during pipeline execution.
 

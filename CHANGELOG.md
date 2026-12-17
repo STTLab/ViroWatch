@@ -17,6 +17,12 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
   path mapping to be read by 0.2.0 tools.
 - **References:** `assets/refs/` now holds the real K03455.1 (HXB2) and AF164485.1 (CRF01_AE)
   instead of 139 bp placeholders. `HXB2.gff` is generated from the GenBank CDS features.
+- **Default references** (`conf/references.config`) point to `assets/refs/` instead of paths on one
+  workstation.
+- **Nextflow 24.04 or later** is required (was 23.10), for `process.resourceLimits`.
+- **An unknown `--stage`** stops the run; it used to run the full pipeline.
+- **Nextflow syntax:** no `nextflow lint` warnings (`channel` factories, no `projectDir` or `when:`
+  in processes). `ext.when` is no longer read; use `process.when` in a config.
 - **Licence:** MPL-2.0 (from v0.1.0).
 - **Folder names** are defined once in `bin/virowatch_layout.py`, used by `emit_manifest.py` and
   the report.
@@ -34,6 +40,23 @@ tag are unchanged. Versioning continues from v0.1.0 (1.0.0dev was never released
   - Sample IDs only; no patient data.
 - **From v0.1.0:** pre-built Los Alamos BLAST DB (`assets/blast/LosAlamos_db.tar.gz`), wiki
   submodule, citation.
+
+### Fixed
+
+- **Containers:** 10 modules named image tags that do not exist (flye, quast, medaka, bcftools,
+  sierrapy, blast, minimap2/racon), and the report image had no Python. All now use
+  `quay.io/biocontainers` images.
+- **`--max_cpus`, `--max_memory`, `--max_time`** had no effect; they are now ceilings.
+- **`--chopper.q 12`** (or any single chopper value) set the other two to `null`.
+- **BLAST databases and SnpEff config that are not set** were passed on as `NO_DB` and
+  `NO_SNPEFF_CONFIG`, which failed the run. BLASTN now skips an unset database; SnpEff uses its own
+  config.
+- **Failures inside a pipe** (e.g. `chopper | gzip`) were missed; tasks now run with `pipefail`.
+- **`00_qualimap/`** lacked `qualimapReport.html` and `comp-counts.counts`, which the output contract lists.
+- **`multiqc/` and `software_versions.yml`** ignored an `outdir` set by a profile (`-profile test`
+  wrote them to `./results`).
+- **`bin/virowatch` on macOS** rejected every input file (it needed GNU `realpath`).
+- **Run report:** a `--hxb2` path that does not exist no longer stops it.
 
 ### Not carried over from v0.1.0
 

@@ -7,12 +7,12 @@ process SNPEFF {
     tag "${meta.id}:${meta.ref_id}"
     label 'process_medium'
 
-    conda "${projectDir}/envs/variants.yaml"
+    conda "${moduleDir}/../../envs/variants.yaml"
     container "quay.io/biocontainers/snpeff:5.2--hdfd78af_1"
 
     input:
     tuple val(meta), path(vcf)
-    path snpeff_config
+    path snpeff_config  // [] when not configured
 
     output:
     tuple val(meta), path("annotated.vcf"),    emit: vcf
@@ -21,15 +21,14 @@ process SNPEFF {
     path "snpEff_summary.genes.txt",            emit: stats_genes
     path "versions.yml",                        emit: versions
 
-    when:
-    task.ext.when == null || task.ext.when
-
     script:
     def args      = task.ext.args ?: ''
     def snpeff_db = meta.snpeff_db
+    // No --snpeff_config: omit -c so SnpEff uses its bundled config
+    def config    = snpeff_config ? "-c ${snpeff_config}" : ''
     """
     snpEff ann \\
-        -c ${snpeff_config} \\
+        ${config} \\
         ${snpeff_db} \\
         -csvStats snpeff.stats.csv \\
         -htmlStats snpEff_summary.html \\

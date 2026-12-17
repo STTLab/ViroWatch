@@ -13,7 +13,7 @@
                     "type": "string",
                     "format": "file-path",
                     "mimetype": "text/csv",
-                    "description": "Path to samplesheet CSV (columns: sample, fastq[, patient_id, specimen_id])",
+                    "description": "Path to samplesheet CSV (columns: sample, fastq). Required for --stage all and read_qc",
                     "fa_icon": "fas fa-file-csv"
                 },
                 "outdir": {
@@ -56,7 +56,7 @@
                 "mapping_reference_gff": {
                     "type": "string",
                     "format": "file-path",
-                    "description": "GFF3 annotation for the mapping reference (used by qualimap + quast)"
+                    "description": "GFF3 annotation for the mapping reference (used by Qualimap)"
                 },
                 "references": {
                     "type": "array",
@@ -112,7 +112,7 @@
                 "snpeff_config": {
                     "type": "string",
                     "format": "file-path",
-                    "description": "Path to custom SnpEff config file for variant annotation (leave null to use the bundled default)"
+                    "description": "Path to custom SnpEff config file for variant annotation (unset: SnpEff's own config)"
                 },
                 "snpeff_datadir": {
                     "type": "string",

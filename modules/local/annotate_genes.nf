@@ -5,8 +5,8 @@ process ANNOTATE_GENES {
     tag "${meta.id}:${meta.ref_id}"
     label 'process_low'
 
-    conda "${projectDir}/envs/variants.yaml"
-    container "community.wave.seqera.io/library/bcftools:1.22--1f1ab78f27a34847"
+    conda "${moduleDir}/../../envs/variants.yaml"
+    container "quay.io/biocontainers/bcftools:1.22--h3a4d415_1"
 
     input:
     tuple val(meta), path(vcf)
@@ -15,9 +15,6 @@ process ANNOTATE_GENES {
     tuple val(meta), path("medaka.annotated.vcf.gz"),      emit: vcf
     tuple val(meta), path("medaka.annotated.vcf.gz.gzi"),  emit: vcf_index
     path "versions.yml",                                    emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     """

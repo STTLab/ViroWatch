@@ -23,13 +23,13 @@ Commands:
   run     Run the ViroWatch-HIV pipeline
 
 Run options:
-  -i, --input FASTQ[,FASTQ...]   One or more FASTQ files (comma- or space-separated)
+  -i, --input FASTQ[,FASTQ...]   One or more FASTQ files (comma-separated, or repeat -i)
   -o, --outdir DIR               Output directory  [required]
       --stage STAGE              Pipeline stage: all | read_qc | map_qc | assembly |
                                    polish_consensus | variant | sequence_analyses |
-                                   aggregate_qc  [default: all]
+                                   aggregate_qc | report  [default: all]
       --profile PROFILE          Nextflow profile(s), e.g. conda,site  [default: conda]
-      --resume                   Resume previous -resume run
+      --resume                   Resume the previous run (nextflow -resume)
       --nextflow PATH            Path to nextflow binary  [auto-detected]
       --name SAMPLE_ID           Override sample ID (single-file input only)
       --dry-run                  Print the nextflow command without executing it
@@ -49,7 +49,8 @@ Examples:
   virowatch run -i reads/S1.fq.gz -o results/S1 --stage variant --profile mamba --resume
 
   # Pass extra nextflow params
-  virowatch run -i data/03D1.fq.gz -o results/ --mapping_reference assets/refs/CRF01_AE.fasta
+  virowatch run -i data/03D1.fq.gz -o results/ --mapping_reference assets/refs/CRF01_AE.fa \\
+    --mapping_reference_gff assets/refs/CRF01_AE.gff
 EOF
 }
 
@@ -67,6 +68,22 @@ fastq_to_id() {
     base="${base%.fq}"
     printf '%s' "$base"
 }
+
+# Absolute path without GNU realpath: BSD realpath (macOS) has no -e/-m.
+# Lexical, like `realpath -m -s`. Runs in a subshell so IFS and globbing stay local.
+abspath() (
+    p="$1"; out=""
+    [[ "$p" != /* ]] && p="${PWD}/${p}"
+    IFS='/'; set -f
+    for part in $p; do
+        case "$part" in
+            ''|.) ;;
+            ..)   out="${out%/*}" ;;
+            *)    out="${out}/${part}" ;;
+        esac
+    done
+    printf '%s' "${out:-/}"
+)
 
 # Locate the nextflow binary: explicit flag → ViroWatch/nextflow → PATH.
 find_nextflow() {
@@ -170,13 +187,12 @@ fi
 # Resolve all FASTQ paths to absolute and verify they exist.
 resolved_files=()
 for f in "${input_files[@]}"; do
-    abs="$(realpath -e "$f" 2>/dev/null)" \
-        || die "Input file not found: $f"
-    resolved_files+=("$abs")
+    [[ -f "$f" ]] || die "Input file not found: $f"
+    resolved_files+=("$(abspath "$f")")
 done
 
 # Resolve outdir to absolute path (mkdir if needed).
-outdir="$(realpath -m "$outdir")"
+outdir="$(abspath "$outdir")"
 
 # ── Build samplesheet ─────────────────────────────────────────────────────────
 
@@ -208,7 +224,7 @@ for i in "${!resolved_files[@]}"; do
 done
 
 info "Samplesheet written to: ${samplesheet}"
-cat "$samplesheet" | sed 's/^/  /' >&2
+sed 's/^/  /' "$samplesheet" >&2
 
 # ── Locate nextflow ───────────────────────────────────────────────────────────
 

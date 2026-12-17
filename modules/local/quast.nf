@@ -6,8 +6,8 @@ process QUAST {
     tag "$meta.id"
     label 'process_medium'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
-    container "quay.io/biocontainers/quast:5.3.0--py39pl5321h2add14b_0"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
+    container "quay.io/biocontainers/quast:5.3.0--py312pl5321hdcc493e_1"
 
     input:
     tuple val(meta), path(assembly)
@@ -18,9 +18,6 @@ process QUAST {
     tuple val(meta), path("report.html"),        emit: report_html
     tuple val(meta), path("report.txt"),         emit: report_txt
     path "versions.yml",                         emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''

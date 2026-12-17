@@ -6,9 +6,9 @@ process MINIMAP2_ALIGN {
     tag "$meta.id"
     label 'process_medium'
 
-    conda "${projectDir}/envs/assemblers.yaml"
+    conda "${moduleDir}/../../envs/assemblers.yaml"
     // Multi-tool container: minimap2 2.29 + samtools 1.22
-    container "quay.io/biocontainers/mulled-v2-66534bcbb7031a148b13e2ad42583020b9cd25c4:1679e915ddb9d6b4abda91880c4a3a06854d19d4-0"
+    container "quay.io/biocontainers/mulled-v2-66534bcbb7031a148b13e2ad42583020b9cd25c4:bdce587e20e6cb329b548754a77ba58d8daf36ce-0"
 
     input:
     tuple val(meta), path(reads)
@@ -19,9 +19,6 @@ process MINIMAP2_ALIGN {
     tuple val(meta), path("*.aln.bam.bai"), emit: bai
     tuple val(meta), path("*.aln.stats"),   emit: stats
     path "versions.yml",                    emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''  // default args set in conf/modules.config

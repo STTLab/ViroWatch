@@ -8,8 +8,9 @@ process VIROWATCH_REPORT {
     tag "report"
     label 'process_low'
 
-    conda "${projectDir}/envs/report.yaml"
-    container "quay.io/biocontainers/blast:2.16.0--h66d330f_5"
+    conda "${moduleDir}/../../envs/report.yaml"
+    // Multi-tool container: blast 2.16.0 + python 3.12
+    container "quay.io/biocontainers/mulled-v2-21537411c4771e4e702855210543bee025cca4e0:7f18dab2b8b128eb9281995d8141c788f2c9dc98-0"
 
     input:
     path run, stageAs: 'run'
@@ -18,9 +19,6 @@ process VIROWATCH_REPORT {
     output:
     path "report/",      emit: report
     path "versions.yml", emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def bandage = params.report_bandage ? "--bandage ${params.report_bandage}" : ''

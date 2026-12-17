@@ -5,7 +5,7 @@ workflow ASSEMBLY {
     ch_filtered_fq  // channel: [meta, filtered.fq.gz]
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     FLYE(ch_filtered_fq)
     ch_versions = ch_versions.mix(FLYE.out.versions)

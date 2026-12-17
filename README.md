@@ -49,7 +49,7 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 
 > [!IMPORTANT]
 > This pipeline is powered by Nextflow. Before running ViroWatch, make sure Nextflow is installed and available in your PATH.
-> If Nextflow is not installed, follow the [official installation guide](https://www.nextflow.io/docs/latest/install.html)
+> ViroWatch needs Nextflow 24.04 or later. If it is not installed, follow the [official installation guide](https://www.nextflow.io/docs/latest/install.html)
 >
 > Depending on your execution profile, you may also need Java (17+), Conda/Mamba, Docker, Podman, or Apptainer/Singularity.
 
@@ -90,6 +90,8 @@ the full command without executing, or `virowatch --help` for complete usage.
 nextflow run . \
   --input samplesheet.csv \
   --outdir results/ \
+  --mapping_reference assets/refs/CRF01_AE.fa \
+  --mapping_reference_gff assets/refs/CRF01_AE.gff \
   -profile conda \
   -resume
 ```
@@ -117,12 +119,12 @@ sample_02,/data/sample_02.fastq.gz
 
 | Parameter | Description |
 |---|---|
-| `--mapping_reference` | FASTA used for map_qc (Minimap2) and QUAST — typically CRF01_AE |
-| `--mapping_reference_gff` | GFF3 for the mapping reference (Qualimap gene coverage) |
+| `--mapping_reference` | FASTA used for map_qc (Minimap2 → Qualimap), typically CRF01_AE; required for a full run |
+| `--mapping_reference_gff` | GFF3 for the mapping reference (Qualimap gene coverage); required for a full run |
 | `--snpeff_config` | Path to a `snpEff.config` containing the HIV genome entries |
 | `--snpeff_datadir` | Directory containing the SnpEff database files (e.g. `data/K03455/`) |
-| `--blast.core_nt_db` | BLAST `core_nt` database prefix |
-| `--blast.los_alamos_db` | BLAST Los Alamos HIV database prefix |
+| `--blast.core_nt_db` | BLAST `core_nt` database prefix (skipped if not set) |
+| `--blast.los_alamos_db` | BLAST Los Alamos HIV database prefix (skipped if not set) |
 | `--flye_mode` | `meta` (default, `flye --meta`) or `isolate` |
 | `--kraken2_db` | Kraken2 database; turns on taxonomic read QC (`--kraken2_confidence`, default 0.0) |
 | `--report` / `--report_bandage` | run report at the end of a full run (default on) / Bandage for graph images |
@@ -143,8 +145,8 @@ Two copies are bundled in `assets/blast/`:
   rebuilding with custom taxid mappings (`gunzip -c` then `makeblastdb -dbtype nucl`).
 
 Per-reference variant calling is configured in `conf/references.config`.
-HXB2 (K03455.1) and CRF01_AE (AF164485.1) are pre-configured; edit the FASTA paths to
-match your local copies or add additional references. Site-specific defaults for all of
+HXB2 (K03455.1) and CRF01_AE (AF164485.1) are pre-configured with the sequences bundled in
+`assets/refs/`; edit the list to add references or use other copies. Site-specific defaults for all of
 the above can be set in `conf/site.config` to avoid repeating them on every invocation.
 
 ### Airflow orchestration
@@ -175,7 +177,7 @@ All outputs follow the `0N_` per-sample layout under `<outdir>/`:
 │   ├── 05_medaka_variant/<REF>/
 │   └── sierrapy_result.0json
 ├── multiqc/
-├── pipeline_info/
+├── pipeline_info/           (software versions, Nextflow reports, run settings)
 ├── manifest.json            (NosoGraph run manifest)
 └── report/                  (run report: index.html, samples/, report_data.json)
 ```

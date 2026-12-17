@@ -5,7 +5,7 @@
 process CUSTOM_DUMPSOFTWAREVERSIONS {
     label 'process_single'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/multiqc:1.28--pyhdfd78af_0"
 
     input:
@@ -15,9 +15,6 @@ process CUSTOM_DUMPSOFTWAREVERSIONS {
     path "software_versions.yml",      emit: yml
     path "software_versions_mqc.yaml", emit: mqc_yml
     path "versions.yml",               emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     """

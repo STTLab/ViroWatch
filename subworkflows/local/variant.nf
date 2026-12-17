@@ -17,7 +17,7 @@ workflow VARIANT {
     ch_refs         // channel: [ref_meta, ref_fasta]
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     // Fan-out: each sample's reads × each reference
     ch_variant_input = ch_filtered_fq
@@ -39,7 +39,7 @@ workflow VARIANT {
     ch_versions = ch_versions.mix(BCFTOOLS_PREP.out.versions.first())
 
     // SnpEff annotation (snpEff container) — receives plain VCF from BCFTOOLS_PREP
-    def cfg = params.snpeff_config ? file(params.snpeff_config) : file('NO_SNPEFF_CONFIG')
+    def cfg = params.snpeff_config ? file(params.snpeff_config, checkIfExists: true) : []
     SNPEFF(BCFTOOLS_PREP.out.vcf, cfg)
     ch_versions = ch_versions.mix(SNPEFF.out.versions.first())
 

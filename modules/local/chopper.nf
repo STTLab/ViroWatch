@@ -2,7 +2,7 @@ process CHOPPER {
     tag "$meta.id"
     label 'process_low'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/chopper:0.10.0--hcdda2d0_0"
 
     input:
@@ -11,9 +11,6 @@ process CHOPPER {
     output:
     tuple val(meta), path("*.filtered.fq.gz"), emit: reads
     path "versions.yml",                        emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''  // default args set in conf/modules.config

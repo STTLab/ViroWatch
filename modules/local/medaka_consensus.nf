@@ -5,8 +5,8 @@ process MEDAKA_CONSENSUS {
     tag "$meta.id"
     label 'process_high'
 
-    conda "${projectDir}/envs/medaka.yaml"
-    container "ontresearch/medaka:v2.1.1"
+    conda "${moduleDir}/../../envs/medaka.yaml"
+    container "quay.io/biocontainers/medaka:2.1.1--py312ha65e1bd_1"
 
     input:
     tuple val(meta), path(racon_fa), path(reads)
@@ -15,9 +15,6 @@ process MEDAKA_CONSENSUS {
     tuple val(meta), path("consensus.fasta"),             emit: consensus
     tuple val(meta), path("consensus.contig_renamed.fa"), emit: consensus_renamed
     path "versions.yml",                                  emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
@@ -43,7 +40,6 @@ process MEDAKA_CONSENSUS {
     """
 
     stub:
-    def prefix = task.ext.prefix ?: "${meta.id}"
     """
     touch consensus.fasta consensus.contig_renamed.fa
 

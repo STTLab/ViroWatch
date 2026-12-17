@@ -7,7 +7,7 @@ process KRAKEN2 {
     tag "$meta.id"
     label 'process_medium'
 
-    conda "${projectDir}/envs/kraken2.yaml"
+    conda "${moduleDir}/../../envs/kraken2.yaml"
     container "quay.io/biocontainers/kraken2:2.1.3--pl5321h077b44d_4"
 
     input:
@@ -17,9 +17,6 @@ process KRAKEN2 {
     output:
     tuple val(meta), path("${meta.id}.kraken2.report.txt"), emit: report
     path "versions.yml",                                    emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''

@@ -202,7 +202,7 @@ def mapping_qc(sd: Path, settings: dict):
         m = re.match(r'There is a ([\d.]+)% of reference with a coverageData >= (\d+)X', line)
         if m:
             cov.append(dict(depth=int(m.group(2)), pct=num(m.group(1))))
-        if line.startswith('>>>>>>>'):
+        if line.startswith('>' * 7):
             in_contigs = 'Coverage per contig' in line
         elif in_contigs and line:
             contigs.append(line.split('\t')[0])
@@ -833,7 +833,7 @@ def find_tool(given, name):
     return shutil.which(name)
 
 
-def default_hxb2(outdir: Path):
+def default_hxb2():
     here = Path(__file__).resolve().parent.parent
     for p in (here / 'assets' / 'refs' / 'HXB2.fa',):
         if p.exists():
@@ -858,7 +858,11 @@ def main(argv=None) -> int:
     if a.render_only:
         data = json.loads(data_path.read_text())
     else:
-        hxb2 = a.hxb2 or default_hxb2(a.outdir)
+        hxb2 = a.hxb2
+        if hxb2 is not None and not hxb2.is_file():
+            print(f'[virowatch_report] {hxb2} not found; using the bundled HXB2', file=sys.stderr)
+            hxb2 = None
+        hxb2 = hxb2 or default_hxb2()
         if hxb2 is not None:
             n = sum(len(l.strip()) for l in open(hxb2) if not l.startswith('>'))
             if n < 9000:

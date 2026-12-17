@@ -2,7 +2,7 @@ process SEQKIT_RMDUP {
     tag "$meta.id"
     label 'process_low'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/seqkit:2.10.0--h9ee0642_0"
 
     input:
@@ -11,9 +11,6 @@ process SEQKIT_RMDUP {
     output:
     tuple val(meta), path("*.dedup.fq.gz"), emit: reads
     path "versions.yml",                     emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''

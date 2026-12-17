@@ -8,7 +8,7 @@ workflow READ_QC {
     ch_reads  // channel: [meta, fastq]
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     SEQKIT_RMDUP(ch_reads)
     ch_versions = ch_versions.mix(SEQKIT_RMDUP.out.versions)
@@ -20,7 +20,7 @@ workflow READ_QC {
     ch_versions = ch_versions.mix(NANOSTAT.out.versions)
 
     // Optional taxonomic read-set QC: runs only when --kraken2_db is set
-    ch_kraken2 = Channel.empty()
+    ch_kraken2 = channel.empty()
     if (params.kraken2_db) {
         KRAKEN2(CHOPPER.out.reads, file(params.kraken2_db, checkIfExists: true))
         ch_kraken2  = KRAKEN2.out.report

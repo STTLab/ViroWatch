@@ -9,13 +9,14 @@ DAG topology
 ------------
 
   read_qc ──► map_qc ──────────────────────────────────────────┐
-          └──► assembly ──► polish_consensus ──► variant ───────┤──► aggregate_qc
+          └──► assembly ──► polish_consensus ──► variant ───────┤──► aggregate_qc ──► emit_manifest ──► report
                                              └──► sequence_analyses ──┘
 
 * ``map_qc`` and ``assembly`` run in parallel after ``read_qc``.
 * ``variant`` and ``sequence_analyses`` run in parallel after ``polish_consensus``.
 * ``aggregate_qc`` waits for all three (``map_qc``, ``variant``,
   ``sequence_analyses``) before scanning the outdir for MultiQC.
+* ``emit_manifest`` writes the NosoGraph run manifest; ``report`` builds the run report from it.
 
 Configuration
 -------------
@@ -181,7 +182,7 @@ with DAG(
     sequence_analyses = BashOperator(
         task_id="sequence_analyses",
         bash_command=_nf("sequence_analyses"),
-        doc_md="SierraPy (Stanford HIVDB drug resistance) + BLASTN (core_nt + Los Alamos), in parallel. Publishes sierrapy_result.0.json and 05_blast/.",
+        doc_md="SierraPy (Stanford HIVDB drug resistance) + BLASTN (core_nt + Los Alamos), in parallel. Publishes sierrapy_result.0json and 05_blast/.",
     )
 
     # aggregate_qc runs after map_qc, variant, and sequence_analyses are all done

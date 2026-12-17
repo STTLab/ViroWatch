@@ -5,7 +5,7 @@ process QUALIMAP_BAMQC {
     tag "$meta.id"
     label 'process_medium'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/qualimap:2.3--hdfd78af_0"
 
     input:
@@ -13,11 +13,14 @@ process QUALIMAP_BAMQC {
     tuple path(ref_fasta), path(ref_gff)
 
     output:
-    tuple val(meta), path("genome_results.txt"),  emit: results
-    path "versions.yml",                           emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
+    tuple val(meta), path("genome_results.txt"),       emit: results
+    // Published to 00_qualimap/ (output contract), not consumed downstream
+    path "qualimapReport.html",      optional: true,  emit: html
+    path "comp-counts.counts",       optional: true,  emit: counts
+    path "css",                      optional: true,  emit: css
+    path "images_qualimapReport",    optional: true,  emit: images
+    path "raw_data_qualimapReport",  optional: true,  emit: raw_data
+    path "versions.yml",                               emit: versions
 
     script:
     def args   = task.ext.args   ?: ''

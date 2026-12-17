@@ -6,8 +6,8 @@ process MEDAKA_VARIANT {
     tag "${meta.id}:${meta.ref_id}"
     label 'process_high'
 
-    conda "${projectDir}/envs/medaka.yaml"
-    container "ontresearch/medaka:v2.1.1"
+    conda "${moduleDir}/../../envs/medaka.yaml"
+    container "quay.io/biocontainers/medaka:2.1.1--py312ha65e1bd_1"
 
     input:
     tuple val(meta), path(reads), path(ref_fasta)
@@ -17,9 +17,6 @@ process MEDAKA_VARIANT {
     tuple val(meta), path("calls_to_ref.bam"),      emit: bam
     tuple val(meta), path("calls_to_ref.bam.bai"),  emit: bai
     path "versions.yml",                             emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args ?: ''

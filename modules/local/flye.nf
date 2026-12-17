@@ -5,8 +5,8 @@ process FLYE {
     // Samples with too few reads to assemble are skipped (matching legacy behaviour)
     errorStrategy 'ignore'
 
-    conda "${projectDir}/envs/assemblers.yaml"
-    container "quay.io/biocontainers/flye:2.9.6--py312h5e9d817_0"
+    conda "${moduleDir}/../../envs/assemblers.yaml"
+    container "quay.io/biocontainers/flye:2.9.6--py312h734f728_1"
 
     input:
     tuple val(meta), path(reads)
@@ -17,12 +17,8 @@ process FLYE {
     tuple val(meta), path("assembly_graph.gfa"),  emit: gfa
     path "versions.yml",                           emit: versions
 
-    when:
-    task.ext.when == null || task.ext.when
-
     script:
     def args   = task.ext.args   ?: ''  // default args set in conf/modules.config
-    def prefix = task.ext.prefix ?: "${meta.id}"
     """
     flye \\
         --nano-hq \\

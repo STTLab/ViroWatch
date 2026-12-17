@@ -29,7 +29,7 @@ def mappingRefChannel() {
     if (!params.mapping_reference_gff)
         error "params.mapping_reference_gff is required for the map_qc stage. " +
               "Pass --mapping_reference_gff <path> or set it in nextflow.config."
-    return Channel.of([
+    return channel.of([
         file(params.mapping_reference,     checkIfExists: true),
         file(params.mapping_reference_gff, checkIfExists: true)
     ])
@@ -44,7 +44,7 @@ def refsChannel() {
                  "VARIANT will produce no output. " +
                  "Set params.references[*].fasta in conf/references.config (or a site profile)."
     }
-    Channel.fromList(refs)
+    channel.fromList(refs)
         .map { ref ->
             [
                 [id: ref.id, snpeff_db: ref.snpeff_db],
@@ -95,8 +95,8 @@ def reportHxb2() {
 }
 
 // ── Entry workflow ────────────────────────────────────────────────────────────
-// Use --stage <name> to run a single stage (for Airflow --resume mode).
-// Default (params.stage = 'all') chains all four stages in one run.
+// Use --stage <name> to run a single stage (used by the Airflow DAG).
+// Default (params.stage = 'all') chains every stage in one run.
 //
 // Airflow invocations:
 //   nextflow run . --stage read_qc         --outdir <outdir> -resume
@@ -112,6 +112,10 @@ def reportHxb2() {
 workflow {
 
     def stage = params.stage ?: 'all'
+    def stages = ['all', 'read_qc', 'map_qc', 'assembly', 'polish_consensus', 'variant',
+                  'sequence_analyses', 'aggregate_qc', 'report']
+    if (!(stage in stages))
+        error "Unknown --stage '${stage}'. Valid stages: ${stages.join(', ')}"
 
     // Self-describe the run up front (values are fixed for the run) for the emitter.
     // Not for `--stage report`: it only reads a finished outdir (possibly from an older
@@ -162,36 +166,36 @@ workflow {
     if (stage == 'read_qc') {
         // Stage 1: deduplicate → quality filter → NanoStat QC
         SAMPLESHEET_TO_CHANNEL()
-        READ_QC(SAMPLESHEET_TO_CHANNEL.out.reads)
+        READ_QC(SAMPLESHEET_TO_CHANNEL.out)
 
     } else if (stage == 'map_qc') {
         // Stage 2: map to reference → sorted BAM → qualimap
         STAGE_IO_FILTERED_FQ()
-        MAP_QC(STAGE_IO_FILTERED_FQ.out.reads, mappingRefChannel())
+        MAP_QC(STAGE_IO_FILTERED_FQ.out, mappingRefChannel())
 
     } else if (stage == 'assembly') {
         // Stage 3: de novo assembly (Flye)
         STAGE_IO_FILTERED_FQ()
-        ASSEMBLY(STAGE_IO_FILTERED_FQ.out.reads)
+        ASSEMBLY(STAGE_IO_FILTERED_FQ.out)
 
     } else if (stage == 'polish_consensus') {
         // Stage 4: Racon ×3 → Medaka consensus
         STAGE_IO_FILTERED_FQ()
         STAGE_IO_ASSEMBLY()
         POLISH_CONSENSUS(
-            STAGE_IO_ASSEMBLY.out.assembly,
-            STAGE_IO_FILTERED_FQ.out.reads
+            STAGE_IO_ASSEMBLY.out,
+            STAGE_IO_FILTERED_FQ.out
         )
 
     } else if (stage == 'variant') {
         // Stage 5: per-reference variant calling + SnpEff annotation
         STAGE_IO_FILTERED_FQ()
-        VARIANT(STAGE_IO_FILTERED_FQ.out.reads, refsChannel())
+        VARIANT(STAGE_IO_FILTERED_FQ.out, refsChannel())
 
     } else if (stage == 'sequence_analyses') {
         // Stage 6: Stanford HIVDR (sierrapy) + BLAST (core_nt + los_alamos)
         STAGE_IO_MEDAKA()
-        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out.consensus)
+        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out)
 
     } else if (stage == 'aggregate_qc') {
         // Stage 7: QUAST + software-version manifest + MultiQC
@@ -199,26 +203,22 @@ workflow {
         // outdir so all prior stage outputs are included in the MultiQC report.
         STAGE_IO_CONSENSUS()
         AGGREGATE_QC(
-            STAGE_IO_CONSENSUS.out.consensus,
-            Channel.of(file(params.outdir)),
-            Channel.empty()
+            STAGE_IO_CONSENSUS.out,
+            channel.of(file(params.outdir)),
+            channel.empty()
         )
 
     } else if (stage == 'report') {
         // Stage 8: run report from the published outdir (after aggregate_qc + emit_manifest)
         VIROWATCH_REPORT(
-            Channel.of(file(params.outdir, checkIfExists: true)),
-            Channel.of(file(reportHxb2(), checkIfExists: true))
+            channel.of(file(params.outdir, checkIfExists: true)),
+            channel.of(file(reportHxb2(), checkIfExists: true))
         )
 
     } else {
-        // Full end-to-end pipeline (stage == 'all' or unrecognised)
-        if (stage != 'all') {
-            log.warn "Unknown --stage value '${stage}'; running full pipeline."
-        }
-
+        // Full end-to-end pipeline (stage == 'all')
         SAMPLESHEET_TO_CHANNEL()
-        READ_QC(SAMPLESHEET_TO_CHANNEL.out.reads)
+        READ_QC(SAMPLESHEET_TO_CHANNEL.out)
 
         // Stages 2 & 3 run in parallel — both consume filtered_fq
         MAP_QC(READ_QC.out.filtered_fq, mappingRefChannel())
@@ -239,10 +239,10 @@ workflow {
             .mix(VARIANT.out.versions)
             .mix(SEQUENCE_ANALYSES.out.versions)
 
-        def ch_qc_files = READ_QC.out.nanostat.map  { meta, d -> d }
-            .mix(READ_QC.out.kraken2.map             { meta, f -> f })
-            .mix(MAP_QC.out.qualimap.map             { meta, f -> f })
-            .mix(ASSEMBLY.out.info.map               { meta, f -> f })
+        def ch_qc_files = READ_QC.out.nanostat.map  { _meta, d -> d }
+            .mix(READ_QC.out.kraken2.map             { _meta, f -> f })
+            .mix(MAP_QC.out.qualimap.map             { _meta, f -> f })
+            .mix(ASSEMBLY.out.info.map               { _meta, f -> f })
 
         AGGREGATE_QC(POLISH_CONSENSUS.out.consensus, ch_qc_files, ch_all_versions)
     }

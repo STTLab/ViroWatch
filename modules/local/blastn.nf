@@ -9,8 +9,8 @@ process BLASTN {
     tag "${meta.id}:${meta.db_id}"
     label 'process_high'
 
-    conda "${projectDir}/envs/blast.yaml"
-    container "community.wave.seqera.io/library/blast:2.16.0--hc155240e70e67c0"
+    conda "${moduleDir}/../../envs/blast.yaml"
+    container "quay.io/biocontainers/blast:2.16.0--h66d330f_5"
 
     input:
     tuple val(meta), path(consensus)
@@ -19,9 +19,6 @@ process BLASTN {
     tuple val(meta), path("medaka_consensus.fa.${meta.db_id}.blast.tsv"),  emit: tsv
     tuple val(meta), path("medaka_consensus.fa.${meta.db_id}.blast.json"), emit: json
     path "versions.yml", emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args       = task.ext.args ?: ''

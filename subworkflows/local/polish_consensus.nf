@@ -7,7 +7,7 @@ workflow POLISH_CONSENSUS {
     ch_filtered_fq  // channel: [meta, filtered.fq.gz]
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     // Join assembly + filtered_fq on sample ID for racon input
     ch_racon_input = ch_assembly.join(ch_filtered_fq)

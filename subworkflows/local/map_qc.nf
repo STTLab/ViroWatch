@@ -7,7 +7,7 @@ workflow MAP_QC {
     ch_mapping_ref  // channel: [ref_fasta, ref_gff]  (single value channel)
 
     main:
-    ch_versions = Channel.empty()
+    ch_versions = channel.empty()
 
     // Single mapping reference reused across every sample
     ch_ref = ch_mapping_ref.first()
@@ -26,6 +26,6 @@ workflow MAP_QC {
     bam      = MINIMAP2_ALIGN.out.bam     // [meta, bam]
     bai      = MINIMAP2_ALIGN.out.bai     // [meta, bai]
     stats    = MINIMAP2_ALIGN.out.stats   // [meta, stats]
-    qualimap = QUALIMAP_BAMQC.out.results // [meta, bamqc_out/]
+    qualimap = QUALIMAP_BAMQC.out.results // [meta, genome_results.txt]
     versions = ch_versions
 }

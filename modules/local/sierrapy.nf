@@ -6,8 +6,8 @@ process SIERRAPY {
     tag "${meta.id}"
     label 'process_low'
 
-    conda "${projectDir}/envs/sierrapy.yaml"
-    container "community.wave.seqera.io/library/sierrapy:0.4.3--a0d08ea8dd8a10e9"
+    conda "${moduleDir}/../../envs/sierrapy.yaml"
+    container "quay.io/biocontainers/sierrapy:0.4.3--pyh7cba7a3_0"
 
     input:
     tuple val(meta), path(consensus)
@@ -15,9 +15,6 @@ process SIERRAPY {
     output:
     tuple val(meta), path("sierrapy_result.0json"), emit: results
     path "versions.yml",                             emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args = task.ext.args ?: ''

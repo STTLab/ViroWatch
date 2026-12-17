@@ -13,7 +13,7 @@ surveillance from Oxford Nanopore R10.4.1 sup reads. It replaces four fragmented
 scripts with a portable, config-driven, resumable pipeline that feeds the `nosograph-py`
 graph-database library.
 
-**Input:** a CSV samplesheet (`sample,fastq[,patient_id,specimen_id]`).
+**Input:** a CSV samplesheet (`sample,fastq`; other columns are not read).
 **Output:** per-sample `0N_` directories (see *Output contract* below) consumed by
 `nosograph-py` for Neo4j graph ingestion.
 
@@ -25,38 +25,46 @@ graph-database library.
 ViroWatch/
 ├── main.nf                      # single workflow entry; --stage param selects stage
 ├── nextflow.config              # params + profiles (conda/docker/singularity, local/slurm, test)
-├── nextflow_schema.json         # nf-schema param docs / --help
+├── nextflow_schema.json         # parameter documentation (nf-core schema format)
 ├── conf/
 │   ├── base.config              # per-process resource labels
 │   ├── modules.config           # publishDir → 0N_ layout + ext.args per process
 │   ├── references.config        # per-reference list (HXB2 K03455.1 + CRF01_AE AF164485.1)
-│   └── test.config              # tiny test profile (vendored FASTQ + stub refs)
-├── lib/
-│   └── Utils.groovy             # checkMax resource helper (not available in config scope)
+│   ├── site.config              # pre-built micromamba env per process (-profile site)
+│   └── test.config              # tiny test profile (vendored FASTQ + bundled refs)
+├── bin/
+│   ├── virowatch                # CLI wrapper: builds the samplesheet, calls nextflow run
+│   ├── virowatch_layout.py      # the 0N_ output paths (single definition)
+│   ├── emit_manifest.py         # NosoGraph run manifest
+│   └── virowatch_report.py      # run report (report_data.json + HTML)
 ├── assets/
-│   ├── schema_input.json        # nf-schema sample-sheet schema
+│   ├── schema_input.json        # samplesheet schema (documentation)
 │   ├── samplesheet_test.csv     # test samplesheet
-│   ├── refs/                    # stub HIV ref fastas/GFFs (replace with real NCBI seqs for e2e)
+│   ├── refs/                    # HXB2 (K03455.1) and CRF01_AE (AF164485.1) FASTA + GFF
 │   ├── test_data/               # ~100-read test FASTQ
-│   ├── blast/                   # LosAlamos BLAST DB source
+│   ├── blast/                   # Los Alamos BLAST DB (pre-built + FASTA)
+│   ├── report/                  # report_data.json types
 │   └── gql/                     # sierrapy custom GraphQL queries
 ├── modules/local/               # one process per tool
 │   ├── seqkit_rmdup.nf          # Phase 1
 │   ├── chopper.nf               # Phase 1
 │   ├── nanostat.nf              # Phase 1
+│   ├── kraken2.nf               # 0.2.0    (optional read-set QC)
 │   ├── minimap2_align.nf        # Phase 1  (minimap2 + samtools sort/index/stats)
 │   ├── qualimap_bamqc.nf        # Phase 1  (bamqc + comp-counts)
 │   ├── flye.nf                  # Phase 1
 │   ├── racon.nf                 # Phase 1  (3 rounds internally)
 │   ├── medaka_consensus.nf      # Phase 1
 │   ├── medaka_variant.nf        # Phase 2  (per-reference variant calling)
-│   ├── snpeff.nf                # Phase 2  (bcftools reheader/fill-tags + SnpEff ann)
+│   ├── bcftools_prep.nf         # Phase 2  (bcftools reheader + fill-tags)
+│   ├── snpeff.nf                # Phase 2  (SnpEff ann)
 │   ├── annotate_genes.nf        # Phase 2  (bcftools annotate + bgzip/index)
 │   ├── sierrapy.nf              # Phase 2  (Stanford HIVdb HIVDR)
 │   ├── blastn.nf                # Phase 2  (core_nt + los_alamos, TSV+JSON)
 │   ├── quast.nf                 # Phase 3  (assembly quality assessment)
 │   ├── multiqc.nf               # Phase 3  (aggregate QC report)
-│   └── custom_dumpsoftwareversions.nf  # Phase 3  (software versions manifest)
+│   ├── custom_dumpsoftwareversions.nf  # Phase 3  (software versions manifest)
+│   └── virowatch_report.nf      # 0.2.0    (--stage report)
 ├── subworkflows/local/
 │   ├── read_qc.nf               # Phase 1
 │   ├── map_qc.nf                # Phase 1
@@ -66,11 +74,11 @@ ViroWatch/
 │   ├── sequence_analyses.nf     # Phase 2
 │   ├── aggregate_qc.nf          # Phase 3  (QUAST + MULTIQC + versions)
 │   └── stage_io.nf              # Phase 1  (disk-based channel rebuild for --stage mode)
-├── envs/                        # 6 lean conda yamls (qc_tools, assemblers, medaka, blast, sierrapy, variants)
+├── envs/                        # 8 conda yamls (see Environments and containers)
 ├── legacy/                      # original bash scripts (behavioural reference only)
 ├── airflow/
 │   └── virowatch_hiv_dag.py     # Phase 4 — trigger DAG (one BashOperator per --stage)
-└── docs/                        # this file + usage.md
+└── docs/                        # this file, usage.md, REPORT_CONTRACT.md
 ```
 
 ---
@@ -81,22 +89,22 @@ ViroWatch/
 samplesheet
     │
     ▼
-SEQKIT_RMDUP ──► CHOPPER ──┬──► NANOSTAT                    (read_qc stage)
+SEQKIT_RMDUP ──► CHOPPER ──┬──► NANOSTAT, KRAKEN2 (optional)                  (read_qc)
                            │
-                           ├──► MINIMAP2_ALIGN ──► QUALIMAP_BAMQC   (map_qc stage)
+                           ├──► MINIMAP2_ALIGN ──► QUALIMAP_BAMQC             (map_qc)
                            │
-                           └──► FLYE ──► RACON ──► MEDAKA_CONSENSUS  (assembly + polish_consensus)
-                                                          │
-                                    ┌─────────────────────┤
-                                    │                     │
-                              combine(ch_references)      ├──► SIERRAPY         (Phase 2)
-                                    │                     └──► BLASTN TSV+JSON  (Phase 2)
-                                    ▼
-                             MEDAKA_VARIANT ──► SNPEFF ──► ANNOTATE_GENES       (Phase 2)
-                                                                    │
-                                                              QUAST + MULTIQC    (Phase 3)
-                                                                    │
-                                                             nosograph-py ingest (Phase 5)
+                           ├──► × each reference ──► MEDAKA_VARIANT ──► BCFTOOLS_PREP
+                           │                           ──► SNPEFF ──► ANNOTATE_GENES  (variant)
+                           │
+                           └──► FLYE ──► RACON ──► MEDAKA_CONSENSUS           (assembly, polish_consensus)
+                                                        │
+                                                        ├──► SIERRAPY         (sequence_analyses)
+                                                        ├──► BLASTN × each configured database
+                                                        └──► QUAST            (aggregate_qc)
+
+NANOSTAT, KRAKEN2, QUALIMAP, FLYE, QUAST outputs + software versions ──► MULTIQC
+published outdir ──► emit_manifest.py ──► manifest.json ──► virowatch_report.py ──► report/
+                                               └──► nosograph-py ingest (downstream)
 ```
 
 ---
@@ -107,14 +115,17 @@ Nextflow 26 removed the `-entry` flag. Stages are selected via `params.stage`:
 
 | `--stage` value | Processes | Reads from | Publishes to |
 |---|---|---|---|
-| `read_qc` | SEQKIT_RMDUP → CHOPPER → NANOSTAT | `--input` samplesheet | `<SID>/`, `00_nanostat/<SID>/` |
+| `read_qc` | SEQKIT_RMDUP → CHOPPER → NANOSTAT (+ KRAKEN2 with `--kraken2_db`) | `--input` samplesheet | `<SID>/`, `00_nanostat/<SID>/`, `00_kraken2/` |
 | `map_qc` | MINIMAP2_ALIGN → QUALIMAP_BAMQC | `outdir/*/*.filtered.fq.gz` | `00_qualimap/` |
 | `assembly` | FLYE | `outdir/*/*.filtered.fq.gz` | `01_flye/` |
 | `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS | filtered_fq + `01_flye/assembly.fasta` | `02_racon/`, `03_medaka_consensus/` |
-| `variant` | MEDAKA_VARIANT ×ref → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
+| `variant` | MEDAKA_VARIANT ×ref → BCFTOOLS_PREP → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
 | `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.contig_renamed.fa` | `sierrapy_result.0json`, `05_blast/` |
 | `aggregate_qc` | QUAST + CUSTOM_DUMPSOFTWAREVERSIONS + MULTIQC | `outdir/*/03_medaka_consensus/consensus.fasta` + full outdir scan | `04_quast/`, `multiqc/`, `pipeline_info/` |
-| `all` (default) | all of the above in one run | `--input` samplesheet | everything above |
+| `report` | VIROWATCH_REPORT | the published outdir (after `emit_manifest.py`) | `report/` |
+| `all` (default) | all of the above in one run (manifest and report are built in `workflow.onComplete`) | `--input` samplesheet | everything above |
+
+Any other value stops the run with an error.
 
 **Airflow invocation** (see `airflow/virowatch_hiv_dag.py`):
 ```bash
@@ -125,6 +136,8 @@ nextflow run . --stage polish_consensus  --outdir <outdir> -resume
 nextflow run . --stage variant           --outdir <outdir> -resume
 nextflow run . --stage sequence_analyses --outdir <outdir> -resume
 nextflow run . --stage aggregate_qc      --outdir <outdir> -resume
+python3 bin/emit_manifest.py             --outdir <outdir>
+nextflow run . --stage report            --outdir <outdir> -resume
 ```
 
 Stages communicate through the published `0N_` files on disk (`stage_io.nf` rebuilds input
@@ -170,15 +183,19 @@ References: **K03455.1** (HXB2) and **AF164485.1** (CRF01_AE). Both are config-d
 
 ## Portability
 
-Nothing in the pipeline is hard-coded. All formerly `/mnt/sdb/...` paths are params:
+All paths are params, with defaults relative to the pipeline folder. The one exception is
+`conf/site.config` (`-profile site`), which holds the environment paths of one workstation and
+is meant to be edited.
 
 | Param | Purpose |
 |---|---|
 | `params.input` | samplesheet CSV path |
 | `params.outdir` | output base directory |
-| `params.mapping_reference` / `params.mapping_reference_gff` | CRF01_AE fasta + GFF |
-| `params.references` | list `[{id, accession, fasta, gff, snpeff_db}]` for variant fan-out |
-| `params.blast.{core_nt_db, los_alamos_db, taxdb}` | BLAST database paths |
+| `params.mapping_reference` / `params.mapping_reference_gff` | CRF01_AE fasta + GFF (required for `all` and `map_qc`) |
+| `params.references` | list `[{id, accession, name, fasta, gff, snpeff_db}]` for variant fan-out |
+| `params.blast.{core_nt_db, los_alamos_db, taxdb}` | BLAST database paths; a database that is not set is skipped |
+| `params.snpeff_config` / `params.snpeff_datadir` | SnpEff config + data directory (unset: SnpEff's own) |
+| `params.max_{cpus,memory,time}` | ceilings, applied through `process.resourceLimits` |
 | `params.medaka_model` | `r1041_e82_400bps_sup_v5.2.0` (match the basecaller) |
 | `params.chopper.{q, minlength, maxlength}` | quality filter thresholds |
 
@@ -186,20 +203,26 @@ Nothing in the pipeline is hard-coded. All formerly `/mnt/sdb/...` paths are par
 
 ## Environments and containers
 
-Five conda envs in `envs/` (one per tool group); container images in each module for
+Eight conda envs in `envs/` (one per tool group); container images in each module for
 docker/singularity profiles:
 
 | Env | Tools |
 |---|---|
 | `qc_tools` | seqkit, chopper, nanostat, qualimap, multiqc, quast |
 | `assemblers` | flye, minimap2, racon, samtools |
-| `medaka` | medaka, bcftools, snpeff |
+| `medaka` | medaka |
+| `variants` | bcftools, snpeff, htslib |
+| `kraken2` | kraken2 |
+| `report` | python, blast+ |
 | `blast` | blast+ |
 | `sierrapy` | sierrapy, gql |
 
 For sites with pre-built micromamba environments, use `-profile site`. Edit
 `conf/site.config` to map each process name to its absolute environment path — Nextflow
 accepts an existing prefix directly and skips env creation entirely.
+
+Versions match between conda and containers except for RACON: no published image pairs racon
+1.5.0 with minimap2 2.29, so its container has minimap2 2.26.
 
 ---
 
@@ -218,17 +241,50 @@ accepts an existing prefix directly and skips env creation entirely.
 ## Design decisions (locked)
 
 - **Nextflow DSL2 / nf-core conventions** — one tool per process, `versions.yml`, `publishDir`
-  via `conf/modules.config`, schema-validated params.
+  via `conf/modules.config`, params documented in `nextflow_schema.json`.
 - **`--stage` dispatch instead of `-entry`** — Nextflow 26 removed `-entry`; `params.stage`
   selects which subworkflow to run; Airflow uses `--stage <name> -resume`.
 - **Stages communicate through disk** — each stage entry-point rebuilds its channel from
   published `0N_` files via `subworkflows/local/stage_io.nf`; no cross-run in-memory state.
 - **`vcf2csv` deleted** — dead glue; `nosograph-py` reads VCF.gz and sierrapy JSON directly.
 - **Single BLASTN process** — emits both TSV and JSON per DB, eliminating `2_reformat_blast.sh`.
-- **Report/graph-load deferred to Phase 5** — pipeline ends at files on disk; `report/render.py`
-  and `nosograph-py` attach later via the stable `0N_` contract.
+- **Graph loading is downstream** — the pipeline ends at files on disk: the `0N_` outputs,
+  `manifest.json` (for `nosograph-py`) and the run report.
 - **`nosograph-py` stays independent** — pipeline depends on it one-way (pinned conda/container);
   it is never vendored or forked.
+
+---
+
+## Contributor notes
+
+**Conventions**
+
+- One tool per process; emit `versions.yml`; `publishDir` and `ext.args` defaults live only in
+  `conf/modules.config` (module fallbacks are `?: ''`).
+- `nextflow lint .` must report no warnings: `channel.of(...)` not `Channel.of(...)`; no
+  `projectDir` in a process (use `conda "${moduleDir}/../../envs/<env>.yaml"`); no `when:` section.
+  To skip a step use `if` in the workflow (see KRAKEN2 in `read_qc.nf`), or
+  `process { withName: X { when = false } }` in a config.
+- No reference, database or host paths in the code: always a param.
+
+**Nextflow pitfalls**
+
+- `includeConfig` for `conf/*.config` goes before `profiles {}`, or it overrides the profiles. In
+  those files a plain `"${params.x}"` is read before the profiles and misses their values: use a
+  closure (`{ "${params.x}" }`), or put the setting after `profiles {}` as `resourceLimits` is.
+- Nested params use block syntax. With `chopper = [q: 10, ...]`, `--chopper.q 12` replaces the whole
+  map and the other values become `null`; `chopper { q = 10 ... }` merges.
+- `publishDir` only publishes files declared in `output:`. For a directory output, `saveAs` receives
+  the directory name, not its files, so modules copy key files to the work root (see `flye.nf`).
+- `pattern:` in `publishDir` is static (no `${meta.id}`); use a `saveAs` closure.
+
+**Tool pitfalls**
+
+- `bgzip --index` does not re-index an existing BGZF file; use `bgzip -r` (`annotate_genes.nf`).
+- SnpEff cannot read binary BCF: give it VCF (`bcftools -Ov` or `-Oz`).
+- A container must have every tool its script calls; under docker/singularity the conda env is
+  ignored. `-stub-run` does not catch a missing tool or an image tag that does not exist, so check
+  a new tag against the registry.
 
 ---
 
@@ -261,7 +317,7 @@ A high-effort code review of the Phase 1–2 implementation produced the followi
 3. **No-contig samples hard-fail** → `errorStrategy 'ignore'` added to `FLYE` process directive
    section (after `label`, before `conda`); matches legacy bash skip behaviour.
 4. **Unused RACON outputs** → Named `emit:` dropped from `racon_iter_{1,2,3}.fa` outputs; 
-   `consensus.contig_renamed.fa` wired as input to `RESISTANCE_BLAST` in `main.nf` (sample-prefixed
+   `consensus.contig_renamed.fa` wired as input to `SEQUENCE_ANALYSES` in `main.nf` (sample-prefixed
    contig IDs flow into BLAST/sierrapy hits); `stage_io.nf` glob updated to match.
 5. **BLASTN sequential DBs** → `BLASTN` refactored to single-DB process; `sequence_analyses.nf`
    fans out via `ch_consensus.combine(ch_dbs)`, so `core_nt` and `los_alamos` run as independent
@@ -314,13 +370,14 @@ nextflow run . -profile test -stub-run --stage polish_consensus
 nextflow run . -profile test -stub-run --stage variant
 nextflow run . -profile test -stub-run --stage sequence_analyses
 nextflow run . -profile test -stub-run --stage aggregate_qc
+nextflow run . -profile test -stub-run --stage report
 
 # Real e2e (needs a container/conda profile; assets/refs/ holds the real references):
 nextflow run . -profile test,docker -resume
 
-# Lint (Phase 5):
-nf-core lint
-nf-test run
+# Lint:
+nextflow lint .
+nf-core pipelines lint
 ```
 
 `assets/refs/` holds the real K03455.1 (HXB2, 9,719 bp) and AF164485.1 (CRF01_AE, 9,738 bp)

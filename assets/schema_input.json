@@ -19,11 +19,11 @@
             },
             "patient_id": {
                 "type": "string",
-                "description": "Optional patient identifier for nosograph-py graph loading"
+                "description": "Accepted but not read by the pipeline; patient data is linked downstream by NosoGraph"
             },
             "specimen_id": {
                 "type": "string",
-                "description": "Optional specimen identifier for nosograph-py graph loading"
+                "description": "Accepted but not read by the pipeline; patient data is linked downstream by NosoGraph"
             }
         },
         "required": ["sample", "fastq"],

@@ -2,7 +2,7 @@ process NANOSTAT {
     tag "$meta.id"
     label 'process_low'
 
-    conda "${projectDir}/envs/qc_tools.yaml"
+    conda "${moduleDir}/../../envs/qc_tools.yaml"
     container "quay.io/biocontainers/nanostat:1.6.0--pyhdfd78af_0"
 
     input:
@@ -11,9 +11,6 @@ process NANOSTAT {
     output:
     tuple val(meta), path("${meta.id}/"), emit: stats_dir
     path "versions.yml",                  emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args   = task.ext.args   ?: ''
