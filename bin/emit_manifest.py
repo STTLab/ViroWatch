@@ -69,8 +69,13 @@ def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str]) -> list
         artifacts.append({"type": "hiv_drug_resistance",
                           "path": _rel(sierra, outdir), "tool": "sierrapy"})
 
-    # assembly_contigs — medaka consensus FASTA + Flye assembly_info.txt
-    consensus = sample_dir / L.CONSENSUS_FASTA
+    # assembly_contigs — medaka consensus FASTA + Flye assembly_info.txt. Use the copy with
+    # contigs named <SID>_contig_N: NosoGraph takes contig ids from the FASTA headers, and
+    # they must be unique across samples and match the contig names in the SierraPy JSON.
+    # consensus.fasta (contig_N) only for run folders that lack the renamed copy.
+    consensus = sample_dir / L.CONSENSUS_RENAMED
+    if not consensus.is_file():
+        consensus = sample_dir / L.CONSENSUS_FASTA
     flye_info = sample_dir / L.FLYE_INFO
     if consensus.is_file() and flye_info.is_file():
         artifacts.append({"type": "assembly_contigs",

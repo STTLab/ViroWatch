@@ -1,5 +1,16 @@
 # ViroWatch-HIV Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **NosoGraph import:** `manifest.json` named `consensus.fasta` (contigs `contig_N`) as the
+  assembly, so NosoGraph stored contigs without the sample prefix. With two or more samples the
+  import stopped ("contig ids must be unique across samples"), and every drug-resistance
+  prediction was skipped, because SierraPy names contigs `<SID>_contig_N`. The manifest now
+  names `consensus.contig_renamed.fa`; run folders without it still get `consensus.fasta`.
+  To fix an existing run, re-run `bin/emit_manifest.py --outdir <outdir>` and import again.
+
 ## [0.2.0] - 2026-12-23
 
 ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0
