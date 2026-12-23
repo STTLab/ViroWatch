@@ -1,5 +1,23 @@
 # ViroWatch-HIV Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`--skip_sierrapy`** (default `false`): do not run SierraPy (Stanford HIVdb drug resistance).
+  It is the user's choice only; the pipeline never sets it. When set:
+  - it is recorded in `pipeline_info/manifest_inputs.json` (`settings.skip_sierrapy`);
+  - `manifest.json` has no `hiv_drug_resistance` artifact (not an empty one), even if an earlier
+    run left a SierraPy file in the outdir;
+  - the run report says drug resistance was skipped. Report schema 1.1 adds
+    `run.settings.skip_sierrapy` and `samples[].drug_resistance_status`.
+  - The Airflow DAG has a `skip_sierrapy` param, passed to every stage.
+
+### Fixed
+
+- **`--report false`** on the command line still built the report: Nextflow passes the value as
+  the text "false", which counted as true. Boolean flags now accept only true or false.
+
 ## [0.2.0] - 2026-12-23
 
 ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0

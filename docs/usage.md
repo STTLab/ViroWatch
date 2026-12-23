@@ -128,6 +128,7 @@ stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence
 | `--flye_mode` | `meta` (`flye --meta`) or `isolate` | `meta` |
 | `--kraken2_db` | Kraken2 database; turns on taxonomic read QC | `null` (off) |
 | `--kraken2_confidence` | Kraken2 confidence threshold | `0.0` |
+| `--skip_sierrapy` | Do not run SierraPy (drug resistance). The manifest then has no `hiv_drug_resistance` artifact and the report says "skipped". Under `--stage`, pass it to every stage | `false` |
 | `--blast.core_nt_db` / `--blast.los_alamos_db` | BLAST database prefixes; one that is not set is skipped | `null` |
 | `--blast.taxdb` | BLASTDB taxonomy directory (scientific names) | `null` |
 | `--report` | Build the run report at the end of a full run | `true` |

@@ -73,7 +73,8 @@ def writeManifestInputs() {
             chopper           : params.chopper,
             kraken2_db        : params.kraken2_db ?: null,
             kraken2_confidence: params.kraken2_confidence,
-            mapping_reference : params.mapping_reference ?: null
+            mapping_reference : params.mapping_reference ?: null,
+            skip_sierrapy     : boolParam('skip_sierrapy')
         ],
         references       : (params.references ?: []).collect { r ->
             def m = [id: r.id, accession: r.accession]
@@ -84,6 +85,17 @@ def writeManifestInputs() {
     def f = file("${params.outdir}/pipeline_info/manifest_inputs.json")
     f.parent.mkdirs()
     f.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inputs)) + '\n'
+}
+
+// A boolean param. On the command line every value arrives as a string (`--report false`
+// gives 'false', which Groovy treats as true), so read true/false text explicitly.
+def boolParam(String name) {
+    def v = params[name]
+    if (v instanceof Boolean) return v
+    def s = v?.toString()?.trim()?.toLowerCase()
+    if (s == 'true')  return true
+    if (s == 'false') return false
+    error "--${name} must be true or false, not '${v}'"
 }
 
 // HXB2 FASTA for the run report's genome map: --report_hxb2, else the HXB2 entry of
@@ -133,7 +145,7 @@ workflow {
     def outDir    = params.outdir
     def losAlamos = params.blast?.los_alamos_db
     def taxdbDir  = params.blast?.taxdb
-    def doReport  = params.report
+    def doReport  = boolParam('report')
     def repHxb2   = reportHxb2()
     def repBlastn = params.report_blastn
     def repBandage = params.report_bandage
@@ -195,7 +207,7 @@ workflow {
     } else if (stage == 'sequence_analyses') {
         // Stage 6: Stanford HIVDR (sierrapy) + BLAST (core_nt + los_alamos)
         STAGE_IO_MEDAKA()
-        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out)
+        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out, boolParam('skip_sierrapy'))
 
     } else if (stage == 'aggregate_qc') {
         // Stage 7: QUAST + software-version manifest + MultiQC
@@ -229,7 +241,7 @@ workflow {
         // Stages 5 & 6 run in parallel — both consume medaka consensus
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
         // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
-        SEQUENCE_ANALYSES(POLISH_CONSENSUS.out.consensus_renamed)
+        SEQUENCE_ANALYSES(POLISH_CONSENSUS.out.consensus_renamed, boolParam('skip_sierrapy'))
 
         // Stage 7: QUAST on consensus + MultiQC over all QC outputs
         def ch_all_versions = READ_QC.out.versions
