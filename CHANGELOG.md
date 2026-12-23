@@ -1,6 +1,6 @@
 # ViroWatch-HIV Changelog
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-23
 
 ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0
 (one Nextflow process running `bin/virowatch_run.sh`) and the 1.0.0dev nf-core rewrite below.
