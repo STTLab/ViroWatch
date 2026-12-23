@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# virowatch — CLI wrapper for the ViroWatch-HIV Nextflow pipeline
+#
+# Usage:
+#   virowatch run -i sample1.fq[,sample2.fq.gz,...] -o <outdir> [options] [nextflow-args...]
+#
+# The wrapper auto-builds a samplesheet from the supplied FASTQ files and
+# delegates to `nextflow run`. Sample IDs are derived from FASTQ basenames
+# by stripping the extension (.fq / .fastq / .fq.gz / .fastq.gz).
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PIPELINE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+usage() {
+    cat <<EOF
+Usage: virowatch <command> [options]
+
+Commands:
+  run     Run the ViroWatch-HIV pipeline
+
+Run options:
+  -i, --input FASTQ[,FASTQ...]   One or more FASTQ files (comma-separated, or repeat -i)
+  -o, --outdir DIR               Output directory  [required]
+      --stage STAGE              Pipeline stage: all | read_qc | map_qc | assembly |
+                                   polish_consensus | variant | sequence_analyses |
+                                   aggregate_qc | report  [default: all]
+      --profile PROFILE          Nextflow profile(s), e.g. conda,site  [default: conda]
+      --resume                   Resume the previous run (nextflow -resume)
+      --nextflow PATH            Path to nextflow binary  [auto-detected]
+      --name SAMPLE_ID           Override sample ID (single-file input only)
+      --dry-run                  Print the nextflow command without executing it
+  -h, --help                     Show this help
+
+Any additional arguments after the known flags are forwarded verbatim to
+'nextflow run', so you can pass --mapping_reference, --medaka_model, etc.
+
+Examples:
+  # Single sample
+  virowatch run -i reads/S1.fq.gz -o results/S1
+
+  # Multiple samples in one run
+  virowatch run -i reads/S1.fq.gz,reads/S2.fq.gz -o results/batch1
+
+  # Resume with a specific stage and mamba profile
+  virowatch run -i reads/S1.fq.gz -o results/S1 --stage variant --profile mamba --resume
+
+  # Pass extra nextflow params
+  virowatch run -i data/03D1.fq.gz -o results/ --mapping_reference assets/refs/CRF01_AE.fa \\
+    --mapping_reference_gff assets/refs/CRF01_AE.gff
+EOF
+}
+
+die() { echo "[virowatch] ERROR: $*" >&2; exit 1; }
+info() { echo "[virowatch] $*"; }
+
+# Strip extension to derive a sample ID from a FASTQ path.
+fastq_to_id() {
+    local base
+    base="$(basename "$1")"
+    # Remove .fastq.gz / .fq.gz / .fastq / .fq
+    base="${base%.fastq.gz}"
+    base="${base%.fq.gz}"
+    base="${base%.fastq}"
+    base="${base%.fq}"
+    printf '%s' "$base"
+}
+
+# Absolute path without GNU realpath: BSD realpath (macOS) has no -e/-m.
+# Lexical, like `realpath -m -s`. Runs in a subshell so IFS and globbing stay local.
+abspath() (
+    p="$1"; out=""
+    [[ "$p" != /* ]] && p="${PWD}/${p}"
+    IFS='/'; set -f
+    for part in $p; do
+        case "$part" in
+            ''|.) ;;
+            ..)   out="${out%/*}" ;;
+            *)    out="${out}/${part}" ;;
+        esac
+    done
+    printf '%s' "${out:-/}"
+)
+
+# Locate the nextflow binary: explicit flag → ViroWatch/nextflow → PATH.
+find_nextflow() {
+    local nf_flag="${1:-}"
+    if [[ -n "$nf_flag" ]]; then
+        [[ -x "$nf_flag" ]] || die "nextflow binary not executable: $nf_flag"
+        printf '%s' "$nf_flag"
+        return
+    fi
+    if [[ -x "${PIPELINE_DIR}/nextflow" ]]; then
+        printf '%s' "${PIPELINE_DIR}/nextflow"
+        return
+    fi
+    if command -v nextflow &>/dev/null; then
+        command -v nextflow
+        return
+    fi
+    die "Cannot find nextflow. Install it or pass --nextflow <path>."
+}
+
+# ── Subcommand dispatch ───────────────────────────────────────────────────────
+
+[[ $# -eq 0 ]] && { usage; exit 0; }
+
+subcommand="$1"; shift
+
+case "$subcommand" in
+    run) ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) die "Unknown command '${subcommand}'. Run 'virowatch --help' for usage." ;;
+esac
+
+# ── Parse run options ─────────────────────────────────────────────────────────
+
+input_files=()   # absolute paths to FASTQs
+outdir=""
+stage="all"
+profile="conda"
+resume=""
+nf_bin_flag=""
+sample_name_override=""
+dry_run=0
+extra_args=()    # forwarded verbatim to nextflow
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -i|--input)
+            shift
+            [[ $# -eq 0 ]] && die "-i / --input requires an argument."
+            # Accept comma-separated list in a single arg, or multiple -i flags.
+            IFS=',' read -ra _parts <<< "$1"
+            for p in "${_parts[@]}"; do
+                [[ -n "$p" ]] && input_files+=("$p")
+            done
+            shift
+            ;;
+        -o|--outdir)
+            shift; [[ $# -eq 0 ]] && die "-o / --outdir requires an argument."
+            outdir="$1"; shift
+            ;;
+        --stage)
+            shift; [[ $# -eq 0 ]] && die "--stage requires an argument."
+            stage="$1"; shift
+            ;;
+        --profile)
+            shift; [[ $# -eq 0 ]] && die "--profile requires an argument."
+            profile="$1"; shift
+            ;;
+        --resume)
+            resume="-resume"; shift
+            ;;
+        --nextflow)
+            shift; [[ $# -eq 0 ]] && die "--nextflow requires an argument."
+            nf_bin_flag="$1"; shift
+            ;;
+        --name)
+            shift; [[ $# -eq 0 ]] && die "--name requires an argument."
+            sample_name_override="$1"; shift
+            ;;
+        --dry-run)
+            dry_run=1; shift
+            ;;
+        -h|--help)
+            usage; exit 0
+            ;;
+        *)
+            extra_args+=("$1"); shift
+            ;;
+    esac
+done
+
+# ── Validate required args ────────────────────────────────────────────────────
+
+[[ ${#input_files[@]} -eq 0 ]] && die "No input files specified. Use -i <fastq>[,<fastq>...]"
+[[ -z "$outdir" ]] && die "Output directory required. Use -o <outdir>"
+
+if [[ -n "$sample_name_override" && ${#input_files[@]} -gt 1 ]]; then
+    die "--name can only be used with a single input file."
+fi
+
+# Resolve all FASTQ paths to absolute and verify they exist.
+resolved_files=()
+for f in "${input_files[@]}"; do
+    [[ -f "$f" ]] || die "Input file not found: $f"
+    resolved_files+=("$(abspath "$f")")
+done
+
+# Resolve outdir to absolute path (mkdir if needed).
+outdir="$(abspath "$outdir")"
+
+# ── Build samplesheet ─────────────────────────────────────────────────────────
+
+# Derive all sample IDs first so we can check the outdir before creating it.
+sample_ids=()
+for f in "${resolved_files[@]}"; do
+    if [[ -n "$sample_name_override" ]]; then
+        sample_ids+=("$sample_name_override")
+    else
+        sample_ids+=("$(fastq_to_id "$f")")
+    fi
+done
+
+# The pipeline always publishes to <outdir>/<sample_id>/. If the user passed
+# -o <parent>/<sample_id> for a single-sample run, auto-correct to <parent>/
+# so outputs land at <parent>/<sample_id>/ rather than <parent>/<sample_id>/<sample_id>/.
+if [[ ${#sample_ids[@]} -eq 1 && "$(basename "$outdir")" == "${sample_ids[0]}" ]]; then
+    outdir="$(dirname "$outdir")"
+    info "Note: outdir adjusted to '${outdir}/' — the pipeline will publish outputs to ${outdir}/${sample_ids[0]}/"
+fi
+
+mkdir -p "$outdir"
+
+samplesheet="${outdir}/.virowatch_samplesheet.csv"
+printf 'sample,fastq\n' > "$samplesheet"
+
+for i in "${!resolved_files[@]}"; do
+    printf '%s,%s\n' "${sample_ids[$i]}" "${resolved_files[$i]}" >> "$samplesheet"
+done
+
+info "Samplesheet written to: ${samplesheet}"
+sed 's/^/  /' "$samplesheet" >&2
+
+# ── Locate nextflow ───────────────────────────────────────────────────────────
+
+nf_bin="$(find_nextflow "$nf_bin_flag")"
+info "Using nextflow: ${nf_bin}"
+
+# ── Build and run the nextflow command ────────────────────────────────────────
+
+nf_cmd=(
+    "$nf_bin" run "$PIPELINE_DIR"
+    --input  "$samplesheet"
+    --outdir "$outdir"
+    --stage  "$stage"
+    -profile "$profile"
+)
+
+[[ -n "$resume" ]] && nf_cmd+=("$resume")
+[[ ${#extra_args[@]} -gt 0 ]] && nf_cmd+=("${extra_args[@]}")
+
+info "Running: ${nf_cmd[*]}"
+
+if [[ $dry_run -eq 1 ]]; then
+    info "(dry-run — not executing)"
+    exit 0
+fi
+
+exec "${nf_cmd[@]}"

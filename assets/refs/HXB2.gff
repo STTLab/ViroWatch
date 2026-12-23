@@ -1,12 +1,33 @@
 ##gff-version 3
 ##sequence-region K03455.1 1 9719
-# STUB — replace with real GFF3 from NCBI (K03455.1 HIV-1 HXB2)
-K03455.1	RefSeq	gene	790	2292	.	+	.	ID=gene-gag;Name=gag
-K03455.1	RefSeq	gene	2085	5096	.	+	.	ID=gene-pol;Name=pol
-K03455.1	RefSeq	gene	5041	5619	.	+	.	ID=gene-vif;Name=vif
-K03455.1	RefSeq	gene	5559	5850	.	+	.	ID=gene-vpr;Name=vpr
-K03455.1	RefSeq	gene	5831	8469	.	+	.	ID=gene-tat;Name=tat
-K03455.1	RefSeq	gene	6045	8724	.	+	.	ID=gene-rev;Name=rev
-K03455.1	RefSeq	gene	6062	6310	.	+	.	ID=gene-vpu;Name=vpu
-K03455.1	RefSeq	gene	6225	8795	.	+	.	ID=gene-env;Name=env
-K03455.1	RefSeq	gene	8797	9417	.	+	.	ID=gene-nef;Name=nef
+##species https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=11676
+# Generated from GenBank K03455.1 (CDS features) for ViroWatch; genes = CDS spans.
+K03455.1	Genbank	gene	790	2292	.	+	.	ID=gene-gag;Name=gag;gbkey=Gene;gene=gag
+K03455.1	Genbank	CDS	790	2292	.	+	0	ID=cds-gag;Parent=gene-gag;Name=gag;gene=gag;product=gag polyprotein;protein_id=AAB50258.1
+K03455.1	Genbank	gene	2253	2549	.	+	.	ID=gene-PR;Name=PR;gbkey=Gene;gene=PR
+K03455.1	Genbank	CDS	2253	2549	.	+	0	ID=cds-PR;Parent=gene-PR;Name=PR;gene=PR;product=protease
+K03455.1	Genbank	gene	2358	5096	.	+	.	ID=gene-pol;Name=pol;gbkey=Gene;gene=pol
+K03455.1	Genbank	CDS	2358	5096	.	+	0	ID=cds-pol;Parent=gene-pol;Name=pol;gene=pol;protein_id=AAB50259.1
+K03455.1	Genbank	gene	2550	3326	.	+	.	ID=gene-RT;Name=RT;gbkey=Gene;gene=RT
+K03455.1	Genbank	CDS	2550	3326	.	+	0	ID=cds-RT;Parent=gene-RT;Name=RT;gene=RT;product=reverse transcriptase
+K03455.1	Genbank	gene	4230	5096	.	+	.	ID=gene-IN;Name=IN;gbkey=Gene;gene=IN
+K03455.1	Genbank	CDS	4230	5096	.	+	0	ID=cds-IN;Parent=gene-IN;Name=IN;gene=IN;product=integrase
+K03455.1	Genbank	gene	5041	5619	.	+	.	ID=gene-vif;Name=vif;gbkey=Gene;gene=vif
+K03455.1	Genbank	CDS	5041	5619	.	+	0	ID=cds-vif;Parent=gene-vif;Name=vif;gene=vif;product=vif protein;protein_id=AAC28447.1
+K03455.1	Genbank	gene	5559	5729	.	+	.	ID=gene-vpr;Name=vpr;gbkey=Gene;gene=vpr
+K03455.1	Genbank	CDS	5559	5729	.	+	0	ID=cds-vpr;Parent=gene-vpr;Name=vpr;gene=vpr;product=truncated vpr protein;protein_id=AAC28448.1
+K03455.1	Genbank	gene	5959	8633	.	+	.	ID=gene-rev;Name=rev;gbkey=Gene;gene=rev
+K03455.1	Genbank	CDS	5959	6034	.	+	0	ID=cds-rev;Parent=gene-rev;Name=rev;gene=rev;product=rev protein;protein_id=AAC28450.1
+K03455.1	Genbank	CDS	8359	8633	.	+	0	ID=cds-rev;Parent=gene-rev;Name=rev;gene=rev;product=rev protein;protein_id=AAC28450.1
+K03455.1	Genbank	gene	6051	6296	.	+	.	ID=gene-vpu;Name=vpu;gbkey=Gene;gene=vpu
+K03455.1	Genbank	CDS	6051	6296	.	+	0	ID=cds-vpu;Parent=gene-vpu;Name=vpu;gene=vpu;product=vpu protein;protein_id=AAC28451.1
+K03455.1	Genbank	gene	5831	8424	.	+	.	ID=gene-tat;Name=tat;gbkey=Gene;gene=tat
+K03455.1	Genbank	CDS	5831	6045	.	+	0	ID=cds-tat;Parent=gene-tat;Name=tat;gene=tat;product=tat protein;protein_id=AAB50256.1
+K03455.1	Genbank	CDS	8379	8424	.	+	0	ID=cds-tat;Parent=gene-tat;Name=tat;gene=tat;product=tat protein;protein_id=AAB50256.1
+K03455.1	Genbank	gene	5970	8653	.	+	.	ID=gene-trs;Name=trs;gbkey=Gene;gene=trs
+K03455.1	Genbank	CDS	5970	6045	.	+	0	ID=cds-trs;Parent=gene-trs;Name=trs;gene=trs;product=trs protein;protein_id=AAB50257.1
+K03455.1	Genbank	CDS	8379	8653	.	+	0	ID=cds-trs;Parent=gene-trs;Name=trs;gene=trs;product=trs protein;protein_id=AAB50257.1
+K03455.1	Genbank	gene	6225	8795	.	+	.	ID=gene-env;Name=env;gbkey=Gene;gene=env
+K03455.1	Genbank	CDS	6225	8795	.	+	0	ID=cds-env;Parent=gene-env;Name=env;gene=env;protein_id=AAB50262.1
+K03455.1	Genbank	gene	8797	9397	.	+	.	ID=gene-nef;Name=nef;gbkey=Gene;gene=nef
+K03455.1	Genbank	CDS	8797	9397	.	+	0	ID=cds-nef;Parent=gene-nef;Name=nef;gene=nef;product=nef protein;protein_id=AAC28453.1

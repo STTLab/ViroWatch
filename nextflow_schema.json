@@ -1,0 +1,182 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/STTLab/virowatch-hiv/main/nextflow_schema.json",
+    "title": "STTLab/virowatch-hiv pipeline parameters",
+    "description": "HIV-1 ONT surveillance pipeline (Nextflow DSL2 / nf-core)",
+    "type": "object",
+    "$defs": {
+        "input_output_options": {
+            "title": "Input / output options",
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "format": "file-path",
+                    "mimetype": "text/csv",
+                    "description": "Path to samplesheet CSV (columns: sample, fastq). Required for --stage all and read_qc",
+                    "fa_icon": "fas fa-file-csv"
+                },
+                "outdir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Output directory. Per-sample results are published under <outdir>/<sample>/",
+                    "default": "./results",
+                    "fa_icon": "fas fa-folder-open"
+                },
+                "publish_dir_mode": {
+                    "type": "string",
+                    "default": "copy",
+                    "enum": ["symlink", "rellink", "link", "copy", "copyNoFollow", "move"],
+                    "description": "Nextflow publishDir mode"
+                }
+            },
+            "required": ["input"]
+        },
+        "pipeline_options": {
+            "title": "Pipeline options",
+            "type": "object",
+            "properties": {
+                "stage": {
+                    "type": "string",
+                    "default": "all",
+                    "enum": ["all", "read_qc", "map_qc", "assembly", "polish_consensus", "variant", "sequence_analyses", "aggregate_qc", "report"],
+                    "description": "Stage selector: run the full pipeline ('all') or a single stage for Airflow-staged execution"
+                }
+            }
+        },
+        "reference_options": {
+            "title": "Reference sequence options",
+            "type": "object",
+            "properties": {
+                "mapping_reference": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "FASTA for the primary mapping / QC reference (CRF01_AE, AF164485.1)"
+                },
+                "mapping_reference_gff": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "GFF3 annotation for the mapping reference (used by Qualimap)"
+                },
+                "references": {
+                    "type": "array",
+                    "description": "Per-reference variant calling list. Each entry: {id, accession, fasta, gff, snpeff_db}. Defaults defined in conf/references.config."
+                }
+            }
+        },
+        "tool_params": {
+            "title": "Tool parameters",
+            "type": "object",
+            "properties": {
+                "medaka_model": {
+                    "type": "string",
+                    "default": "r1041_e82_400bps_sup_v5.2.0",
+                    "description": "Medaka basecalling model (must match the basecaller used)"
+                },
+                "flye_mode": {
+                    "type": "string",
+                    "default": "meta",
+                    "enum": ["meta", "isolate"],
+                    "description": "Flye assembly mode: 'meta' (flye --meta, uneven coverage / mixed populations) or 'isolate' (plain flye)"
+                },
+                "kraken2_db": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Kraken2 database directory. When set, the filtered reads are classified after NanoStat (optional read-set QC, published to <SID>/00_kraken2/)."
+                },
+                "kraken2_confidence": {
+                    "type": "number",
+                    "default": 0.0,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Kraken2 --confidence score threshold"
+                },
+                "report": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Build the run report (<outdir>/report/: index.html, samples/<SID>.html, report_data.json) at the end of a full run"
+                },
+                "report_hxb2": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "HXB2 (K03455.1) FASTA for the report's genome map. Default: the HXB2 entry of params.references, else assets/refs/HXB2.fa"
+                },
+                "report_blastn": {
+                    "type": "string",
+                    "description": "blastn executable for the report built at the end of a full run (default: blastn on PATH). --stage report uses envs/report.yaml"
+                },
+                "report_bandage": {
+                    "type": "string",
+                    "description": "Bandage executable; when set, the report includes assembly graph images"
+                },
+                "snpeff_config": {
+                    "type": "string",
+                    "format": "file-path",
+                    "description": "Path to custom SnpEff config file for variant annotation (unset: SnpEff's own config)"
+                },
+                "snpeff_datadir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Path to SnpEff data directory containing pre-built databases. Must be set when snpeff_config points to a config without data.dir defined."
+                }
+            },
+            "$comment": "chopper is nested (--chopper.q 12). It is under patternProperties because nf-core lint rejects nested params listed under properties.",
+            "patternProperties": {
+                "^chopper$": {
+                    "type": "object",
+                    "description": "Chopper read filter. Set one value with e.g. --chopper.q 12; the others keep their defaults",
+                    "properties": {
+                        "q": {
+                            "type": "number",
+                            "default": 10,
+                            "minimum": 0,
+                            "description": "Minimum mean read quality (Phred)"
+                        },
+                        "minlength": {
+                            "type": "integer",
+                            "default": 2000,
+                            "minimum": 1,
+                            "description": "Minimum read length (bp)"
+                        },
+                        "maxlength": {
+                            "type": "integer",
+                            "default": 6000,
+                            "minimum": 1,
+                            "description": "Maximum read length (bp)"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            }
+        },
+        "max_job_request_options": {
+            "title": "Max job request options",
+            "type": "object",
+            "description": "Override these to set upper limits for per-process resource requests",
+            "properties": {
+                "max_cpus": {
+                    "type": "integer",
+                    "default": 32,
+                    "description": "Maximum CPUs per process"
+                },
+                "max_memory": {
+                    "type": "string",
+                    "default": "128.GB",
+                    "description": "Maximum memory per process"
+                },
+                "max_time": {
+                    "type": "string",
+                    "default": "240.h",
+                    "description": "Maximum walltime per process"
+                }
+            }
+        }
+    },
+    "allOf": [
+        { "$ref": "#/$defs/input_output_options"    },
+        { "$ref": "#/$defs/pipeline_options"        },
+        { "$ref": "#/$defs/reference_options"       },
+        { "$ref": "#/$defs/tool_params"             },
+        { "$ref": "#/$defs/max_job_request_options" }
+    ]
+}

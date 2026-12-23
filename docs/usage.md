@@ -1,0 +1,220 @@
+# ViroWatch-HIV — Usage
+
+## Introduction
+
+ViroWatch-HIV is a Nextflow DSL2 pipeline for Oxford Nanopore HIV-1 surveillance.
+It processes ONT reads through QC → de-novo assembly → consensus polishing →
+variant calling and drug-resistance profiling, with aggregated QC reporting.
+
+## Prerequisites
+
+- **Nextflow** ≥ 24.04.0 — <https://www.nextflow.io>
+- One of: **conda/micromamba**, **Docker**, or **Singularity**
+
+Install Nextflow:
+
+```bash
+curl -s https://get.nextflow.io | bash
+mv nextflow ~/bin/
+```
+
+## Samplesheet
+
+The pipeline requires a CSV samplesheet with at minimum two columns:
+
+```csv
+sample,fastq
+sample_01,/data/reads/sample_01.fastq.gz
+sample_02,/data/reads/sample_02.fastq.gz
+```
+
+Other columns (such as `patient_id` and `specimen_id`) are accepted but not read: the pipeline
+handles sample IDs only, and patient data is linked downstream.
+
+## Running the full pipeline
+
+```bash
+nextflow run STTLab/ViroWatch \
+  --input samplesheet.csv \
+  --outdir results/ \
+  --mapping_reference /path/to/CRF01_AE.fa \
+  --mapping_reference_gff /path/to/CRF01_AE.gff \
+  -profile conda \
+  -resume
+```
+
+`--mapping_reference` and `--mapping_reference_gff` are required for a full run. Copies of both
+files are in `assets/refs/`.
+
+Variant calling uses the references in `conf/references.config` (HXB2 and CRF01_AE, bundled in
+`assets/refs/`).
+
+For SnpEff annotation, pass a SnpEff config that has the reference genomes (`K03455`,
+`AF164485`) and its data directory. Without `--snpeff_config`, SnpEff's own config is used:
+
+```bash
+nextflow run STTLab/ViroWatch \
+  --input samplesheet.csv \
+  --outdir results/ \
+  --mapping_reference /path/to/CRF01_AE.fa \
+  --mapping_reference_gff /path/to/CRF01_AE.gff \
+  --snpeff_config /path/to/snpEff.config \
+  --snpeff_datadir /path/to/snpeff/data \
+  -profile conda \
+  -resume
+```
+
+## Profiles
+
+| Profile | Description |
+|---|---|
+| `conda` | Conda environments per process (built on first run) |
+| `mamba` | Micromamba solver for conda environments |
+| `site` | Pre-built micromamba environments — skips env creation; paths in `conf/site.config` |
+| `docker` | Docker containers |
+| `singularity` | Singularity/Apptainer containers |
+| `test` | Built-in stub samplesheet for topology checks |
+| `slurm` | Submit all processes to SLURM |
+
+Combine profiles with commas: `-profile test,docker`.
+
+To use pre-built micromamba environments (fastest startup, no env resolution), use
+`-profile site` and edit the env paths in `conf/site.config` to match your installation.
+
+## Topology smoke-test (no bioinformatics tools required)
+
+To verify that the pipeline is installed and configured correctly, run the topology smoke test. Nextflow simulates each task (no real analysis) and writes placeholder outputs.
+This provides a fast way to verify pipeline wiring, channel connectivity, process dependencies, and configuration before running on real data.
+
+```bash
+nextflow run . -profile test -stub-run
+```
+
+This exercises the full Nextflow DAG (22 processes) without invoking any tools.
+
+## Staged execution (Airflow mode)
+
+Each stage can be run independently using `--stage <name>`.
+The stage reads prior outputs from `--outdir` via published path globs.
+
+```bash
+OUTDIR=/data/vw_run_001
+
+nextflow run . --stage read_qc          --input samplesheet.csv --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage map_qc           --outdir $OUTDIR -profile conda -resume \
+  --mapping_reference assets/refs/CRF01_AE.fa --mapping_reference_gff assets/refs/CRF01_AE.gff
+nextflow run . --stage assembly         --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage polish_consensus --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage variant          --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage sequence_analyses --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage aggregate_qc     --outdir $OUTDIR -profile conda -resume
+python3 bin/emit_manifest.py            --outdir $OUTDIR
+nextflow run . --stage report           --outdir $OUTDIR -profile conda
+```
+
+See `airflow/virowatch_hiv_dag.py` for Airflow automation that orchestrates these
+stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence_analyses`).
+
+## Key parameters
+
+| Parameter | Description | Default |
+|---|---|---|
+| `--input` | Samplesheet CSV path | *required* |
+| `--outdir` | Published results directory | `./results` |
+| `--stage` | Stage selector (see above) | `all` |
+| `--mapping_reference` | QC mapping reference FASTA (CRF01_AE) | *required for `all`, `map_qc`* |
+| `--mapping_reference_gff` | GFF3 annotation for the mapping reference | *required for `all`, `map_qc`* |
+| `--medaka_model` | Medaka basecalling model string | `r1041_e82_400bps_sup_v5.2.0` |
+| `--flye_mode` | `meta` (`flye --meta`) or `isolate` | `meta` |
+| `--kraken2_db` | Kraken2 database; turns on taxonomic read QC | `null` (off) |
+| `--kraken2_confidence` | Kraken2 confidence threshold | `0.0` |
+| `--blast.core_nt_db` / `--blast.los_alamos_db` | BLAST database prefixes; one that is not set is skipped | `null` |
+| `--blast.taxdb` | BLASTDB taxonomy directory (scientific names) | `null` |
+| `--report` | Build the run report at the end of a full run | `true` |
+| `--report_hxb2` / `--report_blastn` / `--report_bandage` | Run report inputs, see [`REPORT_CONTRACT.md`](REPORT_CONTRACT.md) | `null` |
+| `--snpeff_config` | Path to custom SnpEff config file | `null` (SnpEff's own) |
+| `--snpeff_datadir` | Path to SnpEff data directory (passed as `-dataDir`) | `null` |
+| `--publish_dir_mode` | Nextflow publishDir mode | `copy` |
+| `--max_cpus` | CPU ceiling per process | `32` |
+| `--max_memory` | Memory ceiling per process | `128.GB` |
+| `--max_time` | Walltime ceiling per process | `240.h` |
+
+Full schema: [`nextflow_schema.json`](../nextflow_schema.json)
+
+## References configuration
+
+Per-reference variant calling is driven by `conf/references.config`. Two references are
+pre-configured with the bundled sequences (HXB2 K03455.1 and CRF01_AE AF164485.1). To use
+other copies or add references, edit the list in the same format:
+
+```groovy
+params {
+    references = [
+        [ id: 'HXB2', accession: 'K03455.1', name: 'HIV-1 HXB2',
+          fasta: '/path/to/K03455.1.fa', gff: null, snpeff_db: 'K03455' ],
+        [ id: 'CRF01_AE', accession: 'AF164485.1', name: 'HIV-1 CRF01_AE',
+          fasta: '/path/to/AF164485.1.fa', gff: '/path/to/AF164485.1.gff',
+          snpeff_db: 'AF164485' ]
+    ]
+}
+```
+
+## Output layout
+
+All outputs live under `<outdir>/`. Per-sample directories are named by the `sample`
+column from the samplesheet.
+
+```
+<outdir>/
+├── <sample>/
+│   ├── <sample>.dedup.fq.gz           # SeqKit dedup
+│   ├── <sample>.filtered.fq.gz        # Chopper filtered
+│   ├── 00_nanostat/<sample>/          # NanoStat QC report
+│   ├── 00_kraken2/                    # Kraken2 report (with --kraken2_db)
+│   ├── 00_qualimap/                   # Qualimap BamQC
+│   ├── 01_flye/                       # Flye draft assembly
+│   ├── 02_racon/                      # Racon polished intermediates
+│   ├── 03_medaka_consensus/           # Medaka consensus
+│   ├── 04_quast/                      # QUAST assembly QC
+│   ├── 05_blast/                      # BLASTN results (per configured database)
+│   ├── 05_medaka_variant/<REF>/       # Annotated VCF per reference
+│   └── sierrapy_result.0json          # Stanford HIVDB drug resistance
+├── multiqc/                           # MultiQC aggregated report
+├── pipeline_info/                     # Nextflow execution reports + software versions
+├── manifest.json                      # NosoGraph run manifest
+└── report/                            # Run report (index.html, samples/, report_data.json)
+```
+
+This layout is a **stable contract** consumed by `nosograph-py`. Do not change paths
+without updating that library in lockstep.
+
+## Filtering and quality thresholds
+
+Default Chopper thresholds (tuned for HIV-1 ONT R10.4.1 sup):
+
+| Parameter | Default | Description |
+|---|---|---|
+| `params.chopper.q` | `10` | Minimum mean base quality |
+| `params.chopper.minlength` | `2000` | Minimum read length (bp) |
+| `params.chopper.maxlength` | `6000` | Maximum read length (bp) |
+
+Override one with e.g. `--chopper.q 12` (the others keep their defaults), or edit `nextflow.config`.
+
+## Resource tuning
+
+Resource labels in `conf/base.config` are sized for viral genome workloads (HIV-1 ~10 kb):
+
+| Label | CPUs | Memory | Time |
+|---|---|---|---|
+| `process_single` | 1 | 2 GB | 2 h |
+| `process_low` | 4 | 6 GB | 4 h |
+| `process_medium` | 8 | 12 GB | 8 h |
+| `process_high` | 16 | 24 GB | 16 h |
+
+`--max_cpus`, `--max_memory` and `--max_time` are ceilings: a larger request is lowered to them.
+Set them to what the machine has, e.g. `--max_cpus 8 --max_memory 16.GB` on a laptop.
+For HPC clusters, use `-profile slurm` and adjust process-level resource requests
+in `conf/base.config`.
+
+On a single workstation, Flye is serialized (`maxForks = 1` in `conf/site.config`)
+to prevent multiple CPU-intensive assemblies from competing for RAM.

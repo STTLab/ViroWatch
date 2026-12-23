@@ -1,12 +1,41 @@
 ##gff-version 3
-##sequence-region AF164485.1 1 9632
-# STUB — replace with real GFF3 from NCBI (AF164485.1 HIV-1 CRF01_AE)
-AF164485.1	RefSeq	gene	790	2292	.	+	.	ID=gene-gag;Name=gag
-AF164485.1	RefSeq	gene	2085	5096	.	+	.	ID=gene-pol;Name=pol
-AF164485.1	RefSeq	gene	5041	5619	.	+	.	ID=gene-vif;Name=vif
-AF164485.1	RefSeq	gene	5559	5850	.	+	.	ID=gene-vpr;Name=vpr
-AF164485.1	RefSeq	gene	5831	8469	.	+	.	ID=gene-tat;Name=tat
-AF164485.1	RefSeq	gene	6045	8724	.	+	.	ID=gene-rev;Name=rev
-AF164485.1	RefSeq	gene	6062	6310	.	+	.	ID=gene-vpu;Name=vpu
-AF164485.1	RefSeq	gene	6225	8795	.	+	.	ID=gene-env;Name=env
-AF164485.1	RefSeq	gene	8797	9417	.	+	.	ID=gene-nef;Name=nef
+#!gff-spec-version 1.21
+#!processor NCBI annotwriter
+##sequence-region AF164485.1 1 9738
+##species https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=11676
+AF164485.1	Genbank	region	1	9738	.	+	.	ID=AF164485.1:1..9738;Dbxref=taxon:11676;country=Thailand;gb-synonym=HIV-1;gbkey=Src;genome=genomic;isolate=93TH902.1;mol_type=genomic DNA;note=isolated from seropositive individual in 1993;old-name=Human immunodeficiency virus type 1
+AF164485.1	Genbank	biological_region	459	553	.	+	.	ID=id-AF164485.1:459..553;Name=R;Note=repeat%3B positions of RNA transcription initialization and polyadenylation;gbkey=Region
+AF164485.1	Genbank	polyA_signal_sequence	530	535	.	+	.	ID=id-AF164485.1:530..535;gbkey=regulatory;regulatory_class=polyA_signal_sequence
+AF164485.1	Genbank	five_prime_UTR	554	637	.	+	.	ID=id-AF164485.1:554..637;gbkey=5'UTR
+AF164485.1	Genbank	gene	810	2306	.	+	.	ID=gene-gag;Name=gag;gbkey=Gene;gene=gag;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	810	2306	.	+	0	ID=cds-AAG42635.1;Parent=gene-gag;Dbxref=NCBI_GP:AAG42635.1;Name=AAG42635.1;gbkey=CDS;gene=gag;product=Gag;protein_id=AAG42635.1
+AF164485.1	Genbank	mature_protein_region_of_CDS	813	1205	.	+	.	ID=id-AAG42635.1:2..132;Parent=cds-AAG42635.1;gbkey=Prot;product=matrix
+AF164485.1	Genbank	mature_protein_region_of_CDS	1206	1898	.	+	.	ID=id-AAG42635.1:133..363;Parent=cds-AAG42635.1;gbkey=Prot;product=capsid
+AF164485.1	Genbank	mature_protein_region_of_CDS	1899	1937	.	+	.	ID=id-AAG42635.1:364..376;Parent=cds-AAG42635.1;gbkey=Prot;product=p2
+AF164485.1	Genbank	mature_protein_region_of_CDS	1938	2099	.	+	.	ID=id-AAG42635.1:377..430;Parent=cds-AAG42635.1;gbkey=Prot;product=nucleocapsid
+AF164485.1	Genbank	mature_protein_region_of_CDS	2148	2303	.	+	.	ID=id-AAG42635.1:447..498;Parent=cds-AAG42635.1;gbkey=Prot;product=p6
+AF164485.1	Genbank	gene	2099	5110	.	+	.	ID=gene-pol;Name=pol;gbkey=Gene;gene=pol;gene_biotype=protein_coding;partial=true;start_range=.,2099
+AF164485.1	Genbank	CDS	2099	5110	.	+	0	ID=cds-AAG42639.1;Parent=gene-pol;Dbxref=NCBI_GP:AAG42639.1;Name=AAG42639.1;gbkey=CDS;gene=pol;partial=true;product=Pol;protein_id=AAG42639.1;start_range=.,2099
+AF164485.1	Genbank	mature_protein_region_of_CDS	2267	2563	.	+	.	ID=id-AAG42639.1:57..155;Parent=cds-AAG42639.1;gbkey=Prot;product=protease
+AF164485.1	Genbank	mature_protein_region_of_CDS	2564	4642	.	+	.	ID=id-AAG42639.1:156..848;Parent=cds-AAG42639.1;gbkey=Prot;product=reverse transcriptase
+AF164485.1	Genbank	mature_protein_region_of_CDS	4643	5107	.	+	.	ID=id-AAG42639.1:849..1003;Parent=cds-AAG42639.1;gbkey=Prot;product=integrase
+AF164485.1	Genbank	gene	5055	5633	.	+	.	ID=gene-vif;Name=vif;gbkey=Gene;gene=vif;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	5055	5633	.	+	0	ID=cds-AAG42636.1;Parent=gene-vif;Dbxref=NCBI_GP:AAG42636.1;Name=AAG42636.1;gbkey=CDS;gene=vif;product=Vif;protein_id=AAG42636.1
+AF164485.1	Genbank	sequence_feature	5573	5808	.	+	.	ID=id-AF164485.1:5573..5808;Note=nonfunctional vpr protein due to mutation;gbkey=misc_feature
+AF164485.1	Genbank	gene	5844	8459	.	+	.	ID=gene-tat;Name=tat;gbkey=Gene;gene=tat;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	5844	6058	.	+	0	ID=cds-AAG42633.1;Parent=gene-tat;Dbxref=NCBI_GP:AAG42633.1;Name=AAG42633.1;gbkey=CDS;gene=tat;product=Tat;protein_id=AAG42633.1
+AF164485.1	Genbank	CDS	8375	8459	.	+	1	ID=cds-AAG42633.1;Parent=gene-tat;Dbxref=NCBI_GP:AAG42633.1;Name=AAG42633.1;gbkey=CDS;gene=tat;product=Tat;protein_id=AAG42633.1
+AF164485.1	Genbank	gene	5983	8670	.	+	.	ID=gene-rev;Name=rev;gbkey=Gene;gene=rev;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	5983	6058	.	+	0	ID=cds-AAG42634.1;Parent=gene-rev;Dbxref=NCBI_GP:AAG42634.1;Name=AAG42634.1;gbkey=CDS;gene=rev;product=Rev;protein_id=AAG42634.1
+AF164485.1	Genbank	CDS	8375	8670	.	+	2	ID=cds-AAG42634.1;Parent=gene-rev;Dbxref=NCBI_GP:AAG42634.1;Name=AAG42634.1;gbkey=CDS;gene=rev;product=Rev;protein_id=AAG42634.1
+AF164485.1	Genbank	gene	6079	6324	.	+	.	ID=gene-vpu;Name=vpu;gbkey=Gene;gene=vpu;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	6079	6324	.	+	0	ID=cds-AAG42640.1;Parent=gene-vpu;Dbxref=NCBI_GP:AAG42640.1;Name=AAG42640.1;Note=5608;gbkey=CDS;gene=vpu;product=Vpu;protein_id=AAG42640.1
+AF164485.1	Genbank	gene	6242	8812	.	+	.	ID=gene-env;Name=env;gbkey=Gene;gene=env;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	6242	8812	.	+	0	ID=cds-AAG42637.1;Parent=gene-env;Dbxref=NCBI_GP:AAG42637.1;Name=AAG42637.1;gbkey=CDS;gene=env;product=Env;protein_id=AAG42637.1
+AF164485.1	Genbank	signal_peptide_region_of_CDS	6242	6331	.	+	.	ID=id-AAG42637.1:1..30;Parent=cds-AAG42637.1;gbkey=Prot
+AF164485.1	Genbank	mature_protein_region_of_CDS	6332	7774	.	+	.	ID=id-AAG42637.1:31..511;Parent=cds-AAG42637.1;gbkey=Prot;product=surface
+AF164485.1	Genbank	mature_protein_region_of_CDS	7775	8809	.	+	.	ID=id-AAG42637.1:512..856;Parent=cds-AAG42637.1;gbkey=Prot;product=transmembrane envelope
+AF164485.1	Genbank	gene	8814	9437	.	+	.	ID=gene-nef;Name=nef;gbkey=Gene;gene=nef;gene_biotype=protein_coding
+AF164485.1	Genbank	CDS	8814	9437	.	+	0	ID=cds-AAG42638.1;Parent=gene-nef;Dbxref=NCBI_GP:AAG42638.1;Name=AAG42638.1;gbkey=CDS;gene=nef;product=Nef;protein_id=AAG42638.1
+AF164485.1	Genbank	three_prime_UTR	9105	9558	.	+	.	ID=id-AF164485.1:9105..9558;gbkey=3'UTR
+AF164485.1	Genbank	biological_region	9559	9648	.	+	.	ID=id-AF164485.1:9559..9648;Name=R;Note=repeat%3B positions of RNA transcription initialization and polyadenylation;gbkey=Region

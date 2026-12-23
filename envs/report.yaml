@@ -1,0 +1,11 @@
+name: report
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  # bin/virowatch_report.py uses only the Python standard library.
+  - python=3.12
+  # blastn places contigs on HXB2 for the genome map. Bandage is optional and not
+  # included (pass --report_bandage <path>; it needs QT_QPA_PLATFORM=offscreen).
+  - blast=2.16.0

@@ -1,0 +1,12 @@
+name: qc_tools
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - seqkit=2.10.0
+  - chopper=0.10.0
+  - nanostat=1.6.0
+  - qualimap=2.3
+  - multiqc=1.28
+  - quast=5.3.0
