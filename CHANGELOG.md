@@ -7,6 +7,8 @@
 - **Samplesheet paths:** a relative `fastq` path is read from the samplesheet's folder, so
   `-profile test` works from any launch folder. Sheets with paths relative to the launch
   folder still work.
+- **Report:** a sample whose Flye failed and whose NanoStat summary could not be read was
+  shown as "no output", although it had mapping QC and variants. It now shows "no assembly".
 
 ### Documentation
 
