@@ -9,6 +9,12 @@
   folder still work.
 - **Report:** a sample whose Flye failed and whose NanoStat summary could not be read was
   shown as "no output", although it had mapping QC and variants. It now shows "no assembly".
+- **Work folder:** `work/` was pinned to the pipeline checkout, so intermediates of every run,
+  real data included, landed in the code folder. It is now Nextflow's default, `work/` in the
+  launch folder; `-work-dir` still sets it.
+- **BLAST:** blastn no longer uses `-mt_mode 1`, which does not help on a database as large as
+  core_nt, and the `site` profile runs one BLASTN at a time: two concurrent core_nt searches
+  crashed blastn (exit 139), costing over an hour before the retry.
 
 ### Documentation
 
