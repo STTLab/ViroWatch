@@ -461,12 +461,17 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
         rows.append(dict(label='Medaka consensus', sublabel=f'{len(contigs)} contigs (reported)', segments=segs))
         hxmap = dict(reference='K03455.1 (HXB2)', length=HXB2_LEN, rows=rows)
     rq = guarded(notes, sid, 'NanoStat summary', read_qc, sd)
-    status = 'assembled' if contigs else ('no_assembly' if (sd / L.FLYE_DIR).exists() or rq else 'no_output')
+    mq = guarded(notes, sid, 'Qualimap results', mapping_qc, sd, run['settings'])
+    vs = guarded(notes, sid, 'medaka/SnpEff VCF', variants, sd, notes, default=[])
+    # no_output only when nothing at all came out: read QC, mapping QC or variants
+    # mean the sample ran, even when its assembly failed.
+    ran = (sd / L.FLYE_DIR).exists() or rq or mq or vs
+    status = 'assembled' if contigs else ('no_assembly' if ran else 'no_output')
     return dict(sample_id=sid, status=status, read_qc=rq, kraken2=guarded(notes, sid, 'Kraken2 report', kraken2, sd),
-                mapping_qc=guarded(notes, sid, 'Qualimap results', mapping_qc, sd, run['settings']),
+                mapping_qc=mq,
                 assembly_qc=guarded(notes, sid, 'QUAST report', assembly_qc, sd), contigs=contigs,
                 assembly_graph=graph, hxb2_map=hxmap, drug_resistance=sier,
-                variants=guarded(notes, sid, 'medaka/SnpEff VCF', variants, sd, notes, default=[]))
+                variants=vs)
 
 
 def collect(outdir: Path, out: Path, hxb2, blastn, bandage) -> dict:

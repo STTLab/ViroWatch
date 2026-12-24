@@ -35,7 +35,7 @@ process BLASTN {
         -query ${consensus} \\
         -outfmt 11 \\
         -out ${db_id}.blast.asn \\
-        -num_threads ${task.cpus} -mt_mode 1 \\
+        -num_threads ${task.cpus} \\
         -max_target_seqs 25 -evalue 1e-20 -perc_identity 85 \\
         ${args}
 
