@@ -10,8 +10,9 @@
 
 ### Documentation
 
-- How to let the other samples finish when one fails (`errorStrategy = 'ignore'` in a
-  `-c` config), and that `--medaka_model` must match the basecaller.
+- How to let the other samples finish when a step other than Flye fails
+  (`errorStrategy = 'ignore'` in a `-c` config; Flye failures are already ignored), and that
+  `--medaka_model` must match the basecaller.
 
 ## [0.2.0] - 2026-12-23
 

@@ -25,7 +25,11 @@ workflow SAMPLESHEET_TO_CHANNEL {
 }
 
 def samplesheetFastq(String path, sheet) {
-    if (path.startsWith('/') || path.contains('://')) return file(path, checkIfExists: true)
+    if (path.startsWith('/') || path.contains('://')) {
+        def given = file(path)
+        if (given.exists()) return given
+        error "Samplesheet fastq not found: '${path}'"
+    }
     def nearSheet = sheet.parent.resolve(path)
     if (nearSheet.exists()) return nearSheet
     def fromLaunchDir = file(path)

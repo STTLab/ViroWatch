@@ -225,10 +225,11 @@ to prevent multiple CPU-intensive assemblies from competing for RAM.
 
 ## Keeping a run going when one sample fails
 
-By default a failed task stops new tasks from starting, and the run ends once the running
-ones finish. When some samples are expected to fail, for example fragments with only a
-handful of reads that Flye cannot assemble, let the other samples finish with a config
-file passed by `-c`:
+A Flye failure never stops the run: Flye is set to `errorStrategy 'ignore'` in
+`modules/local/flye.nf`, because some samples cannot be assembled. A failure in any other
+step stops new tasks from starting, and the run ends once the running ones finish. When
+other steps are expected to fail on some samples, for example on fragments with only a
+handful of reads, let the other samples finish with a config file passed by `-c`:
 
 ```groovy
 // keep_going.config
@@ -243,9 +244,9 @@ nextflow run . -profile site --input samplesheet.csv --outdir results -c keep_go
 
 The run then ends with exit status 0, so check which tasks failed: the log ends with
 `failed=N`, and `pipeline_info/` lists each task. A failed sample has no outputs from the
-steps that depend on the failed one. If Flye fails, for example, the sample has no
+steps that depend on the failed one. If Flye or Racon fails, for example, the sample has no
 consensus, drug-resistance prediction or BLAST hits, but its read QC and its variants
 (called from the mapped reads) are still there, in the manifest and the report too.
 
 To ignore failures of one process only, use `withName`, e.g.
-`withName: 'FLYE' { errorStrategy = 'ignore' }`.
+`withName: 'RACON' { errorStrategy = 'ignore' }`.
