@@ -4,7 +4,14 @@
 
 // ── Samplesheet → [meta, fastq] ───────────────────────────────────────────────
 
+// A relative fastq path is read from the samplesheet's own folder, so a sheet works
+// from any launch dir. Older sheets written relative to the launch dir still work:
+// that path is tried when the sheet-relative one does not exist.
+
 workflow SAMPLESHEET_TO_CHANNEL {
+    main:
+    def sheet = file(params.input, checkIfExists: true)
+
     emit:
     channel
         .fromPath(params.input, checkIfExists: true)
@@ -13,9 +20,21 @@ workflow SAMPLESHEET_TO_CHANNEL {
             if (!row.sample) error "Samplesheet row missing 'sample' column: ${row}"
             if (!row.fastq)  error "Samplesheet row missing 'fastq' column: ${row}"
             def meta  = [id: row.sample]
-            def fastq = file(row.fastq, checkIfExists: true)
-            [meta, fastq]
+            [meta, samplesheetFastq(row.fastq, sheet)]
         }
+}
+
+def samplesheetFastq(String path, sheet) {
+    if (path.startsWith('/') || path.contains('://')) {
+        def given = file(path)
+        if (given.exists()) return given
+        error "Samplesheet fastq not found: '${path}'"
+    }
+    def nearSheet = sheet.parent.resolve(path)
+    if (nearSheet.exists()) return nearSheet
+    def fromLaunchDir = file(path)
+    if (fromLaunchDir.exists()) return fromLaunchDir
+    error "Samplesheet fastq not found: '${path}' (looked in ${sheet.parent} and the launch dir)"
 }
 
 // ── Filtered reads from outdir → [meta, filtered_fq] ─────────────────────────

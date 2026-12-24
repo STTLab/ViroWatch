@@ -1,5 +1,27 @@
 # ViroWatch-HIV Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Samplesheet paths:** a relative `fastq` path is read from the samplesheet's folder, so
+  `-profile test` works from any launch folder. Sheets with paths relative to the launch
+  folder still work.
+- **Report:** a sample whose Flye failed and whose NanoStat summary could not be read was
+  shown as "no output", although it had mapping QC and variants. It now shows "no assembly".
+- **Work folder:** `work/` was pinned to the pipeline checkout, so intermediates of every run,
+  real data included, landed in the code folder. It is now Nextflow's default, `work/` in the
+  launch folder; `-work-dir` still sets it.
+- **BLAST:** blastn no longer uses `-mt_mode 1`, which does not help on a database as large as
+  core_nt, and the `site` profile runs one BLASTN at a time: two concurrent core_nt searches
+  crashed blastn (exit 139), costing over an hour before the retry.
+
+### Documentation
+
+- How to let the other samples finish when a step other than Flye fails
+  (`errorStrategy = 'ignore'` in a `-c` config; Flye failures are already ignored), and that
+  `--medaka_model` must match the basecaller.
+
 ## [0.2.0] - 2026-12-23
 
 ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0

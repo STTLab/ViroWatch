@@ -77,7 +77,7 @@ export interface ToolVersion {
 
 export interface SampleReport {
   sample_id: string;
-  /** assembled = at least one consensus contig; no_assembly = ran, no contig; no_output = nothing usable. */
+  /** assembled = at least one consensus contig; no_assembly = ran, no contig; no_output = no read QC, mapping QC, variants or contig. */
   status: "assembled" | "no_assembly" | "no_output";
   read_qc: ReadQC | null;
   kraken2: Kraken2Summary | null;
