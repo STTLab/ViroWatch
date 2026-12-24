@@ -70,6 +70,10 @@ def writeManifestInputs() {
         settings         : [
             medaka_model      : params.medaka_model,
             flye_mode         : params.flye_mode ?: 'meta',
+            flye_meta_fallback: boolParam('flye_meta_fallback'),
+            fragment_scheme   : params.fragment_scheme ?: null,
+            fragment_subsample: params.fragment_subsample,
+            fragment_seed     : params.fragment_seed,
             chopper           : params.chopper,
             kraken2_db        : params.kraken2_db ?: null,
             kraken2_confidence: params.kraken2_confidence,
@@ -124,8 +128,8 @@ def reportHxb2() {
 workflow {
 
     def stage = params.stage ?: 'all'
-    def stages = ['all', 'read_qc', 'map_qc', 'assembly', 'polish_consensus', 'variant',
-                  'sequence_analyses', 'aggregate_qc', 'report']
+    def stages = ['all', 'read_qc', 'map_qc', 'assembly', 'polish_consensus', 'fragment_join',
+                  'variant', 'sequence_analyses', 'aggregate_qc', 'report']
     if (!(stage in stages))
         error "Unknown --stage '${stage}'. Valid stages: ${stages.join(', ')}"
 
