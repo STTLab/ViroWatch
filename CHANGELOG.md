@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- **NosoGraph import:** `manifest.json` named `consensus.fasta` (contigs `contig_N`) as the
+  assembly, so NosoGraph stored contigs without the sample prefix. With two or more samples the
+  import stopped ("contig ids must be unique across samples"), and every drug-resistance
+  prediction was skipped, because SierraPy names contigs `<SID>_contig_N`. The manifest now
+  names `consensus.contig_renamed.fa`; run folders without it still get `consensus.fasta`.
+  To fix an existing run, re-run `bin/emit_manifest.py --outdir <outdir>` and import again.
 - **Samplesheet paths:** a relative `fastq` path is read from the samplesheet's folder, so
   `-profile test` works from any launch folder. Sheets with paths relative to the launch
   folder still work.
