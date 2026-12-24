@@ -1,7 +1,7 @@
 include { SIERRAPY } from '../../modules/local/sierrapy'
 include { BLASTN   } from '../../modules/local/blastn'
 
-// Drug resistance profiling (SIERRAPY → Stanford HIVDB) and sequence
+// Drug resistance profiling (SIERRAPY → Stanford HIVDB, unless --skip_sierrapy) and sequence
 // identification (BLASTN → core_nt + los_alamos), both run in parallel
 // against the medaka consensus.
 //
@@ -10,12 +10,20 @@ include { BLASTN   } from '../../modules/local/blastn'
 workflow SEQUENCE_ANALYSES {
     take:
     ch_consensus  // channel: [meta, consensus.contig_renamed.fa]
+    skip_sierrapy // boolean: --skip_sierrapy, read by main.nf
 
     main:
     ch_versions = channel.empty()
+    ch_sierrapy = channel.empty()
 
-    SIERRAPY(ch_consensus)
-    ch_versions = ch_versions.mix(SIERRAPY.out.versions.first())
+    // --skip_sierrapy is the user's choice; the pipeline never sets or overrides it.
+    if (skip_sierrapy) {
+        log.info "[ViroWatch] sequence_analyses: SierraPy (drug resistance) skipped (--skip_sierrapy)."
+    } else {
+        SIERRAPY(ch_consensus)
+        ch_sierrapy = SIERRAPY.out.results
+        ch_versions = ch_versions.mix(SIERRAPY.out.versions.first())
+    }
 
     // One element per configured database; each carries all params needed for a
     // single blastn call so they can run as independent parallel tasks.
@@ -64,7 +72,7 @@ workflow SEQUENCE_ANALYSES {
     ch_versions = ch_versions.mix(BLASTN.out.versions.first())
 
     emit:
-    sierrapy   = SIERRAPY.out.results // [meta, sierrapy_result.0json]
+    sierrapy   = ch_sierrapy          // [meta, sierrapy_result.0json]; empty with --skip_sierrapy
     blast_tsv  = BLASTN.out.tsv       // [meta(+db_id), *.blast.tsv]
     blast_json = BLASTN.out.json      // [meta(+db_id), *.blast.json]
     versions   = ch_versions

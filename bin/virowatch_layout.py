@@ -66,6 +66,13 @@ def sierrapy_json(sample_dir: Path) -> Path | None:
     return first(sample_dir.glob(SIERRAPY_GLOB))
 
 
+def sierrapy_skipped(settings: dict | None) -> bool:
+    """True when the run was started with --skip_sierrapy (the ``settings`` block of
+    pipeline_info/manifest_inputs.json). A SierraPy file left in the outdir by an earlier
+    run is then ignored, so "not run" is never shown as a result."""
+    return (settings or {}).get("skip_sierrapy") is True
+
+
 def blast_jsons(sample_dir: Path) -> list[Path]:
     d = sample_dir / BLAST_DIR
     return sorted(d.glob("*.json")) if d.is_dir() else []

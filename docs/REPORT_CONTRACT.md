@@ -50,7 +50,7 @@ one bad file.
 | `contigs[].blast` | `05_blast/*.json` | BLAST+ 2.16 JSON (`-outfmt 15`) |
 | `contigs[].hxb2`, `hxb2_map` | consensus FASTA + `01_flye/assembly.fasta`, blasted against HXB2 | blastn dc-megablast, tabular |
 | `assembly_graph` | `01_flye/assembly_graph.gfa`, `assembly_info.txt` | GFA 1 |
-| `drug_resistance`, `contigs[].subtype` | `sierrapy_result*json` | SierraPy 0.4 (HIVdb GraphQL) JSON |
+| `drug_resistance`, `contigs[].subtype` | `sierrapy_result*json` (not read when `settings.skip_sierrapy`) | SierraPy 0.4 (HIVdb GraphQL) JSON |
 | `variants` | `05_medaka_variant/<REF>/medaka.annotated.vcf.gz` | medaka 2.1 VCF, INFO/DP, INFO/SR, SnpEff 5 `ANN` |
 
 Run level (`RunInfo`):
@@ -71,6 +71,11 @@ A change to any of these tool output formats needs a parser update and a contrac
   patient data must not enter the pipeline outdir.
 - **HIV-only sections** (`hxb2_map`, `drug_resistance`, PR/RT/IN mutation lists) are present when
   the run organism taxid is 11676 (or not recorded); `organism_sections` is then `"hiv1"`.
+- **Skipped drug resistance:** with `--skip_sierrapy`, `run.settings.skip_sierrapy` is `true` and
+  each HIV sample has `drug_resistance_status: "skipped"`, `drug_resistance: null` and
+  `contigs[].subtype: null`, plus a run-level line in `notes`. A SierraPy file left in the outdir
+  by an earlier run is ignored. The HTML says "skipped", never "none". A reader must not treat
+  `null` drug resistance as "no resistance"; use `drug_resistance_status`.
 - **Conventions:** positions 1-based, inclusive; missing values `null`; contigs sorted by number;
   samples sorted by ID.
 - **Wording:** "alternative path" means two or more contigs of one assembly cover the same
@@ -79,11 +84,16 @@ A change to any of these tool output formats needs a parser update and a contrac
 
 ## Versioning
 
-`schema_version` (now `1.0`) is MAJOR.MINOR.
+`schema_version` (now `1.1`) is MAJOR.MINOR.
 - **MINOR:** a new optional field or a new section.
 - **MAJOR:** a field removed or renamed, a type changed, or a value's meaning changed.
 
 Update the `.d.ts`, `SCHEMA_VERSION` in the script, and this file together.
+
+| Version | Change |
+|---|---|
+| 1.1 | `run.settings.skip_sierrapy` and `samples[].drug_resistance_status` (see "Skipped drug resistance"). |
+| 1.0 | First version (ViroWatch 0.2.0). |
 
 ## Verification
 

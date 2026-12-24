@@ -91,6 +91,13 @@
                     "maximum": 1,
                     "description": "Kraken2 --confidence score threshold"
                 },
+                "skip_sierrapy": {
+                    "type": "boolean",
+                    "default": false,
+                    "title": "Skip drug resistance (SierraPy)",
+                    "description": "Do not run SierraPy (Stanford HIVdb drug resistance). The manifest then has no hiv_drug_resistance artifact and the report says drug resistance was skipped.",
+                    "fa_icon": "fas fa-forward"
+                },
                 "report": {
                     "type": "boolean",
                     "default": true,

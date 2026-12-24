@@ -43,7 +43,8 @@ def _rel(path: Path, outdir: Path) -> str:
     return str(path.relative_to(outdir))
 
 
-def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str]) -> list[dict]:
+def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str],
+                      skip_sierrapy: bool = False) -> list[dict]:
     """Discover the importable artifacts in one published sample directory."""
     artifacts: list[dict] = []
     sid = sample_dir.name
@@ -64,8 +65,13 @@ def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str]) -> list
 
     # hiv_drug_resistance — sierrapy report at the sample root. sierrapy emits
     # "sierrapy_result.0json" (no dot before json), so match both that and *.json.
+    # With --skip_sierrapy there is no artifact at all (not an empty one), so "not run"
+    # cannot be read as "no resistance found". A file from an earlier run is ignored.
     sierra = L.sierrapy_json(sample_dir)
-    if sierra is not None:
+    if sierra is not None and skip_sierrapy:
+        print(f"[emit_manifest] {sid}: SierraPy was skipped for this run; "
+              f"ignoring {sierra.name} left from an earlier run", file=sys.stderr)
+    elif sierra is not None:
         artifacts.append({"type": "hiv_drug_resistance",
                           "path": _rel(sierra, outdir), "tool": "sierrapy"})
 
@@ -206,7 +212,7 @@ def _references_block(references: list[dict]) -> list[dict]:
 
 
 def build_manifest(outdir: Path, references: list[dict], organism: dict,
-                   producer: dict) -> dict:
+                   producer: dict, skip_sierrapy: bool = False) -> dict:
     ref_block = _references_block(references)
     ref_ids = {r["id"] for r in ref_block}
 
@@ -214,7 +220,7 @@ def build_manifest(outdir: Path, references: list[dict], organism: dict,
     # A sample directory holds at least one 0N_ stage folder, so run-level folders
     # (pipeline_info/, multiqc/, report/, input/, ...) are never listed as samples.
     for sample_dir in L.sample_dirs(outdir):
-        artifacts = _sample_artifacts(sample_dir, outdir, ref_ids)
+        artifacts = _sample_artifacts(sample_dir, outdir, ref_ids, skip_sierrapy)
         if not artifacts:
             continue  # not a sample dir (no recognised outputs)
         samples.append({"sample_id": sample_dir.name, "artifacts": artifacts})
@@ -307,7 +313,13 @@ def main(argv=None) -> int:
     if software_versions:
         producer["software_versions"] = software_versions
 
-    manifest = build_manifest(outdir, references, organism, producer)
+    # --skip_sierrapy, as recorded by the pipeline in the inputs file's settings
+    skip_sierrapy = L.sierrapy_skipped(inputs.get("settings"))
+    if skip_sierrapy:
+        print("[emit_manifest] SierraPy was skipped for this run (--skip_sierrapy): "
+              "no hiv_drug_resistance artifacts", file=sys.stderr)
+
+    manifest = build_manifest(outdir, references, organism, producer, skip_sierrapy)
 
     out_path = Path(args.output) if args.output else outdir / "manifest.json"
     out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

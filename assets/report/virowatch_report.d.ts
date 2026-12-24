@@ -15,7 +15,8 @@
  * an empty string or 0. A section whose tool did not run for the sample is `null`.
  */
 
-export type SchemaVersion = "1.0";
+/** "1.1" added RunSettings.skip_sierrapy and SampleReport.drug_resistance_status. */
+export type SchemaVersion = "1.0" | "1.1";
 
 /** Top level of report_data.json. */
 export interface ReportData {
@@ -64,6 +65,8 @@ export interface RunSettings {
   kraken2_db?: string | null;
   kraken2_confidence?: number;
   mapping_reference?: string | null;
+  /** --skip_sierrapy (1.1+): true = SierraPy was not run, by the user's choice. */
+  skip_sierrapy?: boolean;
 }
 
 /** One line of pipeline_info/software_versions.yml. */
@@ -90,9 +93,20 @@ export interface SampleReport {
   hxb2_map: GenomeMap | null;
   /** null when organism_sections is "generic" or SierraPy did not run; [] when no contig had PR/RT/IN. */
   drug_resistance: ContigResistance[] | null;
+  /**
+   * Why drug_resistance is what it is (1.1+; absent in 1.0 reports).
+   * reported = SierraPy result read ([] = no contig with PR/RT/IN);
+   * skipped = --skip_sierrapy was set: not run on purpose, NOT "no resistance found"
+   *           (drug_resistance and contigs[].subtype are then null);
+   * not_available = SierraPy output missing or unreadable (see notes);
+   * not_applicable = organism_sections is "generic".
+   */
+  drug_resistance_status?: DrugResistanceStatus;
   /** One per reference under 05_medaka_variant/<REF>/. */
   variants: VariantSet[];
 }
+
+export type DrugResistanceStatus = "reported" | "skipped" | "not_available" | "not_applicable";
 
 /** NanoStat summary of the reads ViroWatch assembled (00_nanostat). */
 export interface ReadQC {

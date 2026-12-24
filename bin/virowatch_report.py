@@ -38,7 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import virowatch_layout as L  # noqa: E402
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 GENERATOR = "virowatch_report.py"
 HIV1_TAXID = "11676"
 HXB2_LEN = 9719
@@ -431,7 +431,11 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
     for p in L.blast_jsons(sd):
         if p.stat().st_size:
             blast[L.blast_db_name(p.name)] = guarded(notes, sid, f'BLAST {p.name}', blast_json, p, default={})
-    sier = guarded(notes, sid, 'SierraPy JSON', sierrapy, sd) if hiv else None
+    # --skip_sierrapy: no drug resistance and no SierraPy subtype, even if an earlier run left a file
+    skipped = hiv and L.sierrapy_skipped(run['settings'])
+    sier = guarded(notes, sid, 'SierraPy JSON', sierrapy, sd) if hiv and not skipped else None
+    dr_status = ('not_applicable' if not hiv else 'skipped' if skipped
+                 else 'reported' if sier is not None else 'not_available')
     sub = {s['contig']: s['subtype'] for s in (sier or [])}
     loc = guarded(notes, sid, 'HXB2 placement (blastn)', hxb2_location, fa, hxb2, blastn, default={}) if hiv and seqs else {}
     contigs = []
@@ -470,7 +474,7 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
     return dict(sample_id=sid, status=status, read_qc=rq, kraken2=guarded(notes, sid, 'Kraken2 report', kraken2, sd),
                 mapping_qc=mq,
                 assembly_qc=guarded(notes, sid, 'QUAST report', assembly_qc, sd), contigs=contigs,
-                assembly_graph=graph, hxb2_map=hxmap, drug_resistance=sier,
+                assembly_graph=graph, hxb2_map=hxmap, drug_resistance=sier, drug_resistance_status=dr_status,
                 variants=vs)
 
 
@@ -485,6 +489,9 @@ def collect(outdir: Path, out: Path, hxb2, blastn, bandage) -> dict:
         notes.append('No HXB2 FASTA given: contigs are not placed on HXB2.')
     if not bandage:
         notes.append('Bandage not found: assembly graphs are summarised without images.')
+    if hiv and L.sierrapy_skipped(run['settings']):
+        notes.append('Drug resistance (SierraPy) was skipped for this run (--skip_sierrapy): no resistance '
+                     'results or SierraPy subtypes are shown. This is not a finding of no resistance.')
     if run['settings_source'] != 'manifest_inputs':
         notes.append('Run settings were not recorded by the pipeline (run made before ViroWatch 0.2.0); '
                      + ('values shown come from the launch command in .nextflow.log.' if run['settings'] else 'none shown.'))
@@ -640,6 +647,8 @@ def r_run(run, notes):
             ('Flye mode', esc(s.get('flye_mode') or '–')),
             ('Read filter (chopper)', esc(', '.join(f'{k} {v}' for k, v in (s.get('chopper') or {}).items()) or '–')),
             ('Kraken2', esc('on' if s.get('kraken2_db') else 'off' if 'kraken2_db' in s else '–')),
+            ('Drug resistance (SierraPy)', esc('skipped (--skip_sierrapy)' if L.sierrapy_skipped(s)
+                                               else 'on' if 'skip_sierrapy' in s else '–')),
             ('Settings source', esc({'manifest_inputs': 'recorded by the pipeline', 'nextflow_log': 'launch command (.nextflow.log)',
                                      'not_recorded': 'not recorded'}[run['settings_source']]))]
     out = '<h2 id="run">Run</h2>' + kv_table(rows)
@@ -681,8 +690,10 @@ def r_index(data, out: Path):
                fmt(main['length']) if main else '–']
         if hiv:
             hx = main['hxb2'] if main else None
+            skip = x.get('drug_resistance_status') == 'skipped'
             row += [f"{hx['start']:,}–{hx['end']:,}" if hx else '–',
-                    esc(main['subtype']) if main and main['subtype'] else '–',
+                    muted('skipped') if skip else esc(main['subtype']) if main and main['subtype'] else '–',
+                    muted('skipped') if skip else
                     ', '.join(f'<b>{esc(m)}</b>' for m in drms_of(x)) or (muted('none') if x['drug_resistance'] else '–')]
         if any(s['kraken2'] for s in S):
             row.append(esc(f"{kr['top_species'][0]['name']} ({kr['top_species'][0]['pct']:.1f}%)") if kr and kr['top_species'] else '–')
@@ -701,6 +712,7 @@ def r_index(data, out: Path):
 
 def r_sample(data, smp, out: Path, prev, nxt):
     sid, hiv = smp['sample_id'], data['organism_sections'] == 'hiv1'
+    skip = smp.get('drug_resistance_status') == 'skipped'
     nav = ' · '.join(x for x in (f'<a href="{esc(prev)}.html">← {esc(prev)}</a>' if prev else '',
                                  f'<a href="{esc(nxt)}.html">{esc(nxt)} →</a>' if nxt else '') if x)
     body, toc = '', []
@@ -752,7 +764,8 @@ def r_sample(data, smp, out: Path, prev, nxt):
                          f"aln {fmt(h['align_len'])} bp · qcov {fmt(h['query_cov'])}%</span>") if h else muted('no hit')
         rows = [[esc(c['name']), fmt(c['length']), fmt(c['flye_depth']),
                  f"{c['hxb2']['start']:,}–{c['hxb2']['end']:,}" if c['hxb2'] else '–'] +
-                [hit(top_hit(c, db)) for db in dbs] + ([esc(c['subtype']) if c['subtype'] else muted('no PR/RT/IN')] if hiv else [])
+                [hit(top_hit(c, db)) for db in dbs] + ([muted('skipped') if skip else esc(c['subtype']) if c['subtype']
+                                                        else muted('no PR/RT/IN')] if hiv else [])
                 for c in smp['contigs']]
         body += '<h2 id="contigs">Consensus contigs</h2>' + table(
             ['Contig', 'Length', 'Flye depth', 'HXB2 span'] + [f'{db} top hit' for db in dbs] + (['SierraPy subtype'] if hiv else []),
@@ -782,6 +795,11 @@ def r_sample(data, smp, out: Path, prev, nxt):
             f'<p class="note">Contigs sharing HXB2 region (≥ {ALT_MIN} bp): {esc(pr)}. Alternative path = two or more contigs ' \
             'cover the same HXB2 region, or graph nodes are linked. Flye collapses variants that differ by about 1% or less ' \
             'into one contig, so a single path does not rule out minority variants.</p>'
+    if skip:
+        toc.append(('drm', 'Drug resistance'))
+        body += '<h2 id="drm">Drug resistance (SierraPy)</h2><p>' + pill('skipped', 'warn') + \
+            ' SierraPy was not run: <code>--skip_sierrapy</code> was set for this run. This is not a finding of ' \
+            'no resistance.</p>'
     if smp['drug_resistance'] is not None:
         toc.append(('drm', 'Drug resistance'))
         b = ''

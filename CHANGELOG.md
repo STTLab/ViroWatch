@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`--skip_sierrapy`** (default `false`): do not run SierraPy (Stanford HIVdb drug resistance).
+  It is the user's choice only; the pipeline never sets it. When set:
+  - it is recorded in `pipeline_info/manifest_inputs.json` (`settings.skip_sierrapy`);
+  - `manifest.json` has no `hiv_drug_resistance` artifact (not an empty one), even if an earlier
+    run left a SierraPy file in the outdir;
+  - the run report says drug resistance was skipped. Report schema 1.1 adds
+    `run.settings.skip_sierrapy` and `samples[].drug_resistance_status`.
+  - The Airflow DAG has a `skip_sierrapy` param, passed to every stage.
+
 ### Fixed
 
 - **NosoGraph import:** `manifest.json` named `consensus.fasta` (contigs `contig_N`) as the
@@ -21,6 +32,8 @@
 - **BLAST:** blastn no longer uses `-mt_mode 1`, which does not help on a database as large as
   core_nt, and the `site` profile runs one BLASTN at a time: two concurrent core_nt searches
   crashed blastn (exit 139), costing over an hour before the retry.
+- **`--report false`** on the command line still built the report: Nextflow passes the value as
+  the text "false", which counted as true. Boolean flags now accept only true or false.
 
 ### Documentation
 

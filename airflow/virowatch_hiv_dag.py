@@ -35,6 +35,7 @@ Optional params (defaults usually sufficient):
   nextflow_bin        nextflow executable (full path or on PATH)
   profile             conda | docker | singularity | slurm
   extra_args          Any additional nextflow flags appended to every stage
+  skip_sierrapy       true = do not run SierraPy (drug resistance); passed to every stage
 """
 
 from __future__ import annotations
@@ -96,6 +97,13 @@ with DAG(
         "work_dir":     Param(_WORK_DIR,     type="string"),
         "nextflow_bin": Param(_NEXTFLOW_BIN, type="string"),
         "profile":      Param(_PROFILE,      type="string"),
+        # Passed to every stage: each one rewrites pipeline_info/manifest_inputs.json,
+        # which records it for emit_manifest.py and the report.
+        "skip_sierrapy": Param(
+            False,
+            type="boolean",
+            description="Skip SierraPy (Stanford HIVdb drug resistance). The user's choice only.",
+        ),
         "extra_args":   Param(
             "",
             type="string",
@@ -133,6 +141,7 @@ with DAG(
             " -work-dir '{{ params.work_dir }}'"
             " -profile {{ params.profile }}"
             " -resume"
+            " --skip_sierrapy {{ params.skip_sierrapy | string | lower }}"
         )
         if stage_args:
             cmd += f" {stage_args}"
@@ -182,7 +191,7 @@ with DAG(
     sequence_analyses = BashOperator(
         task_id="sequence_analyses",
         bash_command=_nf("sequence_analyses"),
-        doc_md="SierraPy (Stanford HIVDB drug resistance) + BLASTN (core_nt + Los Alamos), in parallel. Publishes sierrapy_result.0json and 05_blast/.",
+        doc_md="SierraPy (Stanford HIVDB drug resistance, unless skip_sierrapy) + BLASTN (core_nt + Los Alamos), in parallel. Publishes sierrapy_result.0json and 05_blast/.",
     )
 
     # aggregate_qc runs after map_qc, variant, and sequence_analyses are all done
