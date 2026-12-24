@@ -1,5 +1,18 @@
 # ViroWatch-HIV Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Samplesheet paths:** a relative `fastq` path is read from the samplesheet's folder, so
+  `-profile test` works from any launch folder. Sheets with paths relative to the launch
+  folder still work.
+
+### Documentation
+
+- How to let the other samples finish when one fails (`errorStrategy = 'ignore'` in a
+  `-c` config), and that `--medaka_model` must match the basecaller.
+
 ## [0.2.0] - 2026-12-23
 
 ViroWatch had two lines without shared history, both from `e68fb51`: the published v0.1.0
