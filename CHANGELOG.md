@@ -15,8 +15,31 @@
 
 ### Fixed
 
+- **NosoGraph import:** `manifest.json` named `consensus.fasta` (contigs `contig_N`) as the
+  assembly, so NosoGraph stored contigs without the sample prefix. With two or more samples the
+  import stopped ("contig ids must be unique across samples"), and every drug-resistance
+  prediction was skipped, because SierraPy names contigs `<SID>_contig_N`. The manifest now
+  names `consensus.contig_renamed.fa`; run folders without it still get `consensus.fasta`.
+  To fix an existing run, re-run `bin/emit_manifest.py --outdir <outdir>` and import again.
+- **Samplesheet paths:** a relative `fastq` path is read from the samplesheet's folder, so
+  `-profile test` works from any launch folder. Sheets with paths relative to the launch
+  folder still work.
+- **Report:** a sample whose Flye failed and whose NanoStat summary could not be read was
+  shown as "no output", although it had mapping QC and variants. It now shows "no assembly".
+- **Work folder:** `work/` was pinned to the pipeline checkout, so intermediates of every run,
+  real data included, landed in the code folder. It is now Nextflow's default, `work/` in the
+  launch folder; `-work-dir` still sets it.
+- **BLAST:** blastn no longer uses `-mt_mode 1`, which does not help on a database as large as
+  core_nt, and the `site` profile runs one BLASTN at a time: two concurrent core_nt searches
+  crashed blastn (exit 139), costing over an hour before the retry.
 - **`--report false`** on the command line still built the report: Nextflow passes the value as
   the text "false", which counted as true. Boolean flags now accept only true or false.
+
+### Documentation
+
+- How to let the other samples finish when a step other than Flye fails
+  (`errorStrategy = 'ignore'` in a `-c` config; Flye failures are already ignored), and that
+  `--medaka_model` must match the basecaller.
 
 ## [0.2.0] - 2026-12-23
 

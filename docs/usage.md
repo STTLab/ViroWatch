@@ -31,6 +31,10 @@ sample_02,/data/reads/sample_02.fastq.gz
 Other columns (such as `patient_id` and `specimen_id`) are accepted but not read: the pipeline
 handles sample IDs only, and patient data is linked downstream.
 
+A relative `fastq` path is read from the samplesheet's own folder, so the sheet works
+whatever folder you launch from. (A path relative to the launch folder, as older sheets
+used, is still found when no such file sits next to the sheet.)
+
 ## Running the full pipeline
 
 ```bash
@@ -124,7 +128,7 @@ stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence
 | `--stage` | Stage selector (see above) | `all` |
 | `--mapping_reference` | QC mapping reference FASTA (CRF01_AE) | *required for `all`, `map_qc`* |
 | `--mapping_reference_gff` | GFF3 annotation for the mapping reference | *required for `all`, `map_qc`* |
-| `--medaka_model` | Medaka basecalling model string | `r1041_e82_400bps_sup_v5.2.0` |
+| `--medaka_model` | Medaka model; must match the basecaller model the reads were called with | `r1041_e82_400bps_sup_v5.2.0` |
 | `--flye_mode` | `meta` (`flye --meta`) or `isolate` | `meta` |
 | `--kraken2_db` | Kraken2 database; turns on taxonomic read QC | `null` (off) |
 | `--kraken2_confidence` | Kraken2 confidence threshold | `0.0` |
@@ -219,3 +223,31 @@ in `conf/base.config`.
 
 On a single workstation, Flye is serialized (`maxForks = 1` in `conf/site.config`)
 to prevent multiple CPU-intensive assemblies from competing for RAM.
+
+## Keeping a run going when one sample fails
+
+A Flye failure never stops the run: Flye is set to `errorStrategy 'ignore'` in
+`modules/local/flye.nf`, because some samples cannot be assembled. A failure in any other
+step stops new tasks from starting, and the run ends once the running ones finish. When
+other steps are expected to fail on some samples, for example on fragments with only a
+handful of reads, let the other samples finish with a config file passed by `-c`:
+
+```groovy
+// keep_going.config
+process {
+    errorStrategy = 'ignore'
+}
+```
+
+```bash
+nextflow run . -profile site --input samplesheet.csv --outdir results -c keep_going.config
+```
+
+The run then ends with exit status 0, so check which tasks failed: the log ends with
+`failed=N`, and `pipeline_info/` lists each task. A failed sample has no outputs from the
+steps that depend on the failed one. If Flye or Racon fails, for example, the sample has no
+consensus, drug-resistance prediction or BLAST hits, but its read QC and its variants
+(called from the mapped reads) are still there, in the manifest and the report too.
+
+To ignore failures of one process only, use `withName`, e.g.
+`withName: 'RACON' { errorStrategy = 'ignore' }`.
