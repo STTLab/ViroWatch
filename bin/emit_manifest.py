@@ -36,7 +36,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import virowatch_layout as L  # noqa: E402  (the 0N_ layout, shared with virowatch_report.py)
 
-MANIFEST_VERSION = "1.0"
+# 1.3: two-fragment samples are read sets of one sample (read_set_id), see build_manifest
+MANIFEST_VERSION = "1.3"
 
 def _rel(path: Path, outdir: Path) -> str:
     """Path relative to the outdir root (manifest paths are outdir-relative)."""
@@ -78,15 +79,18 @@ def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str],
     # assembly_contigs — medaka consensus FASTA + Flye assembly_info.txt. Use the copy with
     # contigs named <SID>_contig_N: NosoGraph takes contig ids from the FASTA headers, and
     # they must be unique across samples and match the contig names in the SierraPy JSON.
-    # consensus.fasta (contig_N) only for run folders that lack the renamed copy.
-    consensus = sample_dir / L.CONSENSUS_RENAMED
-    if not consensus.is_file():
-        consensus = sample_dir / L.CONSENSUS_FASTA
-    flye_info = sample_dir / L.FLYE_INFO
-    if consensus.is_file() and flye_info.is_file():
-        artifacts.append({"type": "assembly_contigs",
-                          "fasta": _rel(consensus, outdir),
-                          "info": _rel(flye_info, outdir), "assembler": "flye"})
+    # consensus.fasta (contig_N) only for run folders that lack the renamed copy. Where the
+    # MetaFlye fallback ran, its consensus is the one SierraPy and BLAST used.
+    cons = L.consensus_files(sample_dir)
+    if cons is not None:
+        consensus = cons["renamed"] or cons["fasta"]
+        if consensus is not None and cons["info"].is_file():
+            art = {"type": "assembly_contigs", "fasta": _rel(consensus, outdir),
+                   "info": _rel(cons["info"], outdir), "assembler": "flye"}
+            if cons["meta_fallback"]:
+                art["flye_mode"] = "meta"
+                art["meta_fallback"] = True
+            artifacts.append(art)
 
     # blast_hits — one per BLAST JSON under 05_blast/
     for blast_json in L.blast_jsons(sample_dir):
@@ -94,6 +98,43 @@ def _sample_artifacts(sample_dir: Path, outdir: Path, ref_ids: set[str],
                           "path": _rel(blast_json, outdir),
                           "database": L.blast_db_name(blast_json.name)})
 
+    return artifacts
+
+
+def _genome_artifacts(group_dir: Path, outdir: Path, skip_sierrapy: bool = False) -> list[dict]:
+    """A two-fragment sample's genome-level results (06_fragment_join/), as the read set
+    <S>_genome: the joined genome (or, when not joined, the fragments) with the overlap verdict,
+    and the drug resistance and BLAST hits of that genome (or of the drm fragment)."""
+    S = group_dir.name
+    join = L.join_json(group_dir) or {}
+    status = join.get("status")
+    if not status:
+        print(f"[emit_manifest] {S}: no 06_fragment_join/join.json; genome left out", file=sys.stderr)
+        return []
+    fasta = L.genome_fasta(group_dir) if status == "joined" else L.fragments_fasta(group_dir)
+    info = group_dir / L.FRAGMENT_JOIN / "assembly_info.txt"
+    artifacts: list[dict] = []
+    if fasta.is_file() and info.is_file():
+        ov = join.get("overlap") or {}
+        art = {"type": "assembly_contigs", "fasta": _rel(fasta, outdir), "info": _rel(info, outdir),
+               "assembler": "virowatch_fragment_join", "scheme": join.get("scheme"),
+               "status": status, "verdict": ov.get("verdict"),
+               "resistance_source": join.get("resistance_source"),
+               "fragment_sources": {f["fragment"]: f["source"] for f in join.get("fragments", [])}}
+        score = group_dir / L.FRAGMENT_JOIN / "overlap_score.tsv"
+        if score.is_file():
+            art["overlap_score"] = _rel(score, outdir)
+        artifacts.append({k: v for k, v in art.items() if v is not None})
+    elif status == "joined":
+        print(f"[emit_manifest] {S}: joined but {fasta.name} is missing", file=sys.stderr)
+
+    sierra = L.genome_sierrapy_json(group_dir)
+    if sierra is not None and not skip_sierrapy:
+        artifacts.append({"type": "hiv_drug_resistance", "path": _rel(sierra, outdir),
+                          "tool": "sierrapy", "resistance_source": join.get("resistance_source")})
+    for blast_json in L.genome_blast_jsons(group_dir):
+        artifacts.append({"type": "blast_hits", "path": _rel(blast_json, outdir),
+                          "database": L.blast_db_name(blast_json.name)})
     return artifacts
 
 
@@ -217,13 +258,28 @@ def build_manifest(outdir: Path, references: list[dict], organism: dict,
     ref_ids = {r["id"] for r in ref_block}
 
     samples = []
+    groups = L.sample_groups(outdir)
     # A sample directory holds at least one 0N_ stage folder, so run-level folders
     # (pipeline_info/, multiqc/, report/, input/, ...) are never listed as samples.
+    # A full-genome sample is one entry. A two-fragment sample S is one entry per read set
+    # (manifest 1.3): S_F1 and S_F2 (each fragment's own results) and S_genome (the joined
+    # genome, or the fragments when not joined, with the genome-level drug resistance).
     for sample_dir in L.sample_dirs(outdir):
+        sid = sample_dir.name
+        if L.is_group_dir(sample_dir):
+            artifacts = _genome_artifacts(sample_dir, outdir, skip_sierrapy)
+            if artifacts:
+                samples.append({"sample_id": sid, "read_set_id": f"{sid}_genome",
+                                "artifacts": artifacts})
+            continue
         artifacts = _sample_artifacts(sample_dir, outdir, ref_ids, skip_sierrapy)
         if not artifacts:
             continue  # not a sample dir (no recognised outputs)
-        samples.append({"sample_id": sample_dir.name, "artifacts": artifacts})
+        g = groups.get(sid) or {}
+        if g.get("fragment"):
+            samples.append({"sample_id": g["sample"], "read_set_id": sid, "artifacts": artifacts})
+        else:
+            samples.append({"sample_id": sid, "artifacts": artifacts})
 
     manifest = {
         "manifest_version": MANIFEST_VERSION,

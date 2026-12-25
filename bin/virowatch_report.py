@@ -38,7 +38,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import virowatch_layout as L  # noqa: E402
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 GENERATOR = "virowatch_report.py"
 HIV1_TAXID = "11676"
 HXB2_LEN = 9719
@@ -224,8 +224,8 @@ def assembly_qc(sd: Path):
                 l50=g('L50'), aun=g('auN'), gc_pct=g('GC (%)'))
 
 
-def flye_info(sd: Path) -> dict:
-    p, out = sd / L.FLYE_INFO, {}
+def flye_info(p: Path) -> dict:
+    out = {}
     if p.exists():
         for line in open(p):
             if line.startswith('#') or not line.strip():
@@ -277,8 +277,7 @@ def hxb2_location(fa: Path, hxb2: Path | None, blastn: str | None) -> dict:
     return out
 
 
-def sierrapy(sd: Path):
-    p = L.sierrapy_json(sd)
+def sierrapy(p: Path | None):
     if p is None:
         return None
     out = []
@@ -363,11 +362,10 @@ def variants(sd: Path, notes: list) -> list:
     return out
 
 
-def assembly_graph(sd: Path, spans: dict, out_assets: Path | None, bandage: str | None):
+def assembly_graph(sd: Path, gfa: Path, info_path: Path, spans: dict, out_assets: Path | None, bandage: str | None):
     """Flye assembly_graph.gfa: nodes/links, contig colours, contigs sharing HXB2 region, optional Bandage PNG.
     spans: {flye contig name: (hxb2_start, hxb2_end)} from Flye's assembly.fasta."""
-    gfa = sd / L.FLYE_GRAPH
-    info = flye_info(sd)
+    info = flye_info(info_path)
     if not gfa.exists() or not info:
         return None
     names = sorted(info, key=contig_key)
@@ -420,20 +418,22 @@ def guarded(notes, sid, what, fn, *a, default=None):
         return default
 
 
-def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_assets, notes) -> dict:
+def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_assets, notes, groups=None) -> dict:
     sid = sd.name
-    fa = sd / L.CONSENSUS_RENAMED
-    if not fa.exists():
-        fa = sd / L.CONSENSUS_FASTA
+    # The consensus the id went on with: MetaFlye's where the fallback ran, else the isolate one
+    cons = L.consensus_files(sd)
+    fa = (cons['renamed'] or cons['fasta']) if cons else sd / L.CONSENSUS_RENAMED
     seqs = guarded(notes, sid, 'consensus FASTA', read_fasta, fa, default={}) if fa.exists() and fa.stat().st_size else {}
-    finfo = guarded(notes, sid, 'Flye assembly_info.txt', flye_info, sd, default={})
+    meta_fb = bool(cons and cons['meta_fallback'])
+    info_path = cons['info'] if cons else sd / L.FLYE_INFO
+    finfo = guarded(notes, sid, 'Flye assembly_info.txt', flye_info, info_path, default={}) if info_path.exists() else {}
     blast = {}
     for p in L.blast_jsons(sd):
         if p.stat().st_size:
             blast[L.blast_db_name(p.name)] = guarded(notes, sid, f'BLAST {p.name}', blast_json, p, default={})
     # --skip_sierrapy: no drug resistance and no SierraPy subtype, even if an earlier run left a file
     skipped = hiv and L.sierrapy_skipped(run['settings'])
-    sier = guarded(notes, sid, 'SierraPy JSON', sierrapy, sd) if hiv and not skipped else None
+    sier = guarded(notes, sid, 'SierraPy JSON', sierrapy, L.sierrapy_json(sd)) if hiv and not skipped else None
     dr_status = ('not_applicable' if not hiv else 'skipped' if skipped
                  else 'reported' if sier is not None else 'not_available')
     sub = {s['contig']: s['subtype'] for s in (sier or [])}
@@ -446,19 +446,22 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
                             blast={db: hits.get(name, []) for db, hits in blast.items()},
                             subtype=sub.get(name)))
     # Flye's own contigs (all, before ViroWatch's filters) on HXB2: graph colours + map row
-    flye_fa = sd / L.FLYE_FASTA
+    flye_fa = cons['flye_fasta'] if cons else sd / L.FLYE_FASTA
     floc = guarded(notes, sid, 'Flye HXB2 placement (blastn)', hxb2_location, flye_fa, hxb2, blastn,
                    default={}) if hiv and flye_fa.exists() else {}
-    graph = guarded(notes, sid, 'Flye assembly graph', assembly_graph, sd,
-                    {c: (v['start'], v['end']) for c, v in floc.items()}, out_assets, bandage)
+    gfa = cons['graph'] if cons else sd / L.FLYE_GRAPH
+    graph = guarded(notes, sid, 'Flye assembly graph', assembly_graph, sd, gfa, info_path,
+                    {c: (v['start'], v['end']) for c, v in floc.items()}, out_assets, bandage) \
+        if gfa.exists() and info_path.exists() else None
     hxmap = None
     if hiv and (loc or floc):
         rows = []
         if graph:
-            segs = [dict(start=c['hxb2'][0], end=c['hxb2'][1], cls='ctg', colour=c['colour'],
+            segs = [dict(start=c['hxb2'][0], end=c['hxb2'][1], cls='meta' if meta_fb else 'ctg', colour=c['colour'],
                          tip=f"{c['name']}: {c['length']:,} bp, Flye depth {c['depth']:,}, HXB2 {c['hxb2'][0]:,}–{c['hxb2'][1]:,}")
                     for c in graph['contigs'] if c['hxb2']]
-            rows.append(dict(label='Flye assembly', sublabel=f"{len(graph['contigs'])} contigs (all)", segments=segs))
+            rows.append(dict(label='MetaFlye assembly' if meta_fb else 'Flye assembly',
+                             sublabel=f"{len(graph['contigs'])} contigs (all)", segments=segs))
         segs = [dict(start=a, end=b, cls='gen', colour=None,
                      tip=f"{c['name']}: {c['length']:,} bp, HXB2 {c['hxb2']['start']:,}–{c['hxb2']['end']:,}")
                 for c in contigs if c['hxb2'] for a, b in c['hxb2']['blocks']]
@@ -471,11 +474,78 @@ def collect_sample(sd: Path, run: dict, hiv: bool, hxb2, blastn, bandage, out_as
     # mean the sample ran, even when its assembly failed.
     ran = (sd / L.FLYE_DIR).exists() or rq or mq or vs
     status = 'assembled' if contigs else ('no_assembly' if ran else 'no_output')
-    return dict(sample_id=sid, status=status, read_qc=rq, kraken2=guarded(notes, sid, 'Kraken2 report', kraken2, sd),
+    g = (groups or {}).get(sid) or {}
+    extra = dict(consensus_source=('metaflye' if meta_fb else 'flye') if cons else None)
+    if g.get('fragment'):
+        extra.update(fragment=g['fragment'], sample_group=g['sample'])
+    return dict(sample_id=sid, status=status, **extra, read_qc=rq, kraken2=guarded(notes, sid, 'Kraken2 report', kraken2, sd),
                 mapping_qc=mq,
                 assembly_qc=guarded(notes, sid, 'QUAST report', assembly_qc, sd), contigs=contigs,
                 assembly_graph=graph, hxb2_map=hxmap, drug_resistance=sier, drug_resistance_status=dr_status,
                 variants=vs)
+
+
+def collect_genome(gd: Path, run: dict, hiv: bool, hxb2, blastn, notes) -> dict:
+    """A two-fragment sample's genome level (06_fragment_join/): verdict, fragments, genome,
+    and the drug resistance of the genome (joined) or of the drm fragment (not joined)."""
+    S = gd.name
+    j = L.join_json(gd) or {}
+    fj = gd / L.FRAGMENT_JOIN
+    frags = []
+    for f in j.get('fragments', []):
+        fa = fj / f"{S}_{f['fragment']}.fa"
+        loc = (guarded(notes, S, f"{f['fragment']} HXB2 placement (blastn)", hxb2_location, fa, hxb2, blastn, default={})
+               if hiv and fa.exists() else {})
+        frags.append(dict(fragment=f['fragment'], sample_id=f"{S}_{f['fragment']}", source=f.get('source'),
+                          contig=f.get('contig'), length=f.get('length'), reads=f.get('reads'),
+                          hxb2=loc.get(f"{S}_{f['fragment']}")))
+    ov = j.get('overlap')
+    by = {f['fragment']: f for f in frags}
+    names = [f['fragment'] for f in frags]
+    up, down = (names + [None, None])[:2]
+    overlap = None
+    if ov:
+        overlap = dict(verdict=ov.get('verdict'), bp=ov.get('bp'), identity=ov.get('identity'),
+                       fixed=ov.get('fixed'), shared=ov.get('shared'), one_sided=ov.get('one_sided'),
+                       indel_disc=ov.get('indel_disc'), low_depth=ov.get('low_depth'),
+                       window_bp=ov.get('window_bp'), primers=ov.get('primers'),
+                       junction=[ov['junction_up'], ov['junction_down'] + 1] if ov.get('junction_up') is not None else None,
+                       reads_f1=(by.get(up) or {}).get('reads'), reads_f2=(by.get(down) or {}).get('reads'),
+                       depth_f1=ov.get('depth_up'), depth_f2=ov.get('depth_down'),
+                       cross_f1=ov.get('cross_up'), cross_f2=ov.get('cross_down'),
+                       at_fragment_ends=ov.get('at_fragment_ends'))
+    genome = None
+    gfa = L.genome_fasta(gd)
+    if j.get('status') == 'joined' and gfa.exists() and gfa.stat().st_size:
+        seqs = guarded(notes, S, 'genome FASTA', read_fasta, gfa, default={})
+        loc = guarded(notes, S, 'genome HXB2 placement (blastn)', hxb2_location, gfa, hxb2, blastn, default={}) if hiv else {}
+        name = next(iter(seqs), None)
+        if name:
+            blast = {}
+            for p in L.genome_blast_jsons(gd):
+                if p.stat().st_size:
+                    blast[L.blast_db_name(p.name)] = guarded(notes, S, f'BLAST {p.name}', blast_json, p, default={}).get(name, [])
+            genome = dict(name=name, length=len(seqs[name]), hxb2=loc.get(name), blast=blast)
+    skipped = hiv and L.sierrapy_skipped(run['settings'])
+    res = guarded(notes, S, 'genome SierraPy JSON', sierrapy, L.genome_sierrapy_json(gd)) if hiv and not skipped else None
+    dr_status = ('not_applicable' if not hiv else 'skipped' if skipped
+                 else 'reported' if res is not None else 'not_available')
+    hxmap = None
+    if hiv and (genome and genome['hxb2'] or any(f['hxb2'] for f in frags)):
+        disc = j.get('status') == 'not_joined_discordant'
+        rows = [dict(label='Fragments', sublabel=f"{sum(f['source'] != 'missing' for f in frags)} of {len(names)}",
+                     segments=[dict(start=a, end=b, cls='disc' if disc else 'ctg', colour=None,
+                                    tip=f"{f['fragment']} ({f['source']}): {f['length']:,} bp, HXB2 {f['hxb2']['start']:,}–{f['hxb2']['end']:,}")
+                               for f in frags if f['hxb2'] for a, b in f['hxb2']['blocks']])]
+        if genome and genome['hxb2']:
+            rows.append(dict(label='Genome', sublabel=f"{genome['length']:,} bp",
+                             segments=[dict(start=a, end=b, cls='gen', colour=None,
+                                            tip=f"{genome['name']}: {genome['length']:,} bp, HXB2 {genome['hxb2']['start']:,}–{genome['hxb2']['end']:,}")
+                                       for a, b in genome['hxb2']['blocks']]))
+        hxmap = dict(reference='K03455.1 (HXB2)', length=HXB2_LEN, rows=rows)
+    return dict(sample=S, scheme=j.get('scheme'), status=j.get('status') or 'missing_fragment',
+                fragments=frags, overlap=overlap, genome=genome, hxb2_map=hxmap,
+                resistance=res, resistance_source=j.get('resistance_source'), drug_resistance_status=dr_status)
 
 
 def collect(outdir: Path, out: Path, hxb2, blastn, bandage) -> dict:
@@ -495,10 +565,15 @@ def collect(outdir: Path, out: Path, hxb2, blastn, bandage) -> dict:
     if run['settings_source'] != 'manifest_inputs':
         notes.append('Run settings were not recorded by the pipeline (run made before ViroWatch 0.2.0); '
                      + ('values shown come from the launch command in .nextflow.log.' if run['settings'] else 'none shown.'))
-    samples = [collect_sample(sd, run, hiv, hxb2, blastn, bandage, out / 'assets', notes) for sd in L.sample_dirs(outdir)]
+    groups = L.sample_groups(outdir)
+    dirs = L.sample_dirs(outdir)
+    samples = [collect_sample(sd, run, hiv, hxb2, blastn, bandage, out / 'assets', notes, groups)
+               for sd in dirs if not L.is_group_dir(sd)]
+    genomes = [collect_genome(gd, run, hiv, hxb2, blastn, notes) for gd in dirs if L.is_group_dir(gd)]
     return dict(schema_version=SCHEMA_VERSION, generator=dict(name=GENERATOR, schema_version=SCHEMA_VERSION),
                 generated=dt.datetime.now().astimezone().isoformat(timespec='seconds'),
-                organism_sections='hiv1' if hiv else 'generic', run=run, notes=notes, samples=samples)
+                organism_sections='hiv1' if hiv else 'generic', run=run, notes=notes, samples=samples,
+                genomes=genomes)
 
 
 # ══════════════════════════════════════════════════════════════════ render: primitives
@@ -533,6 +608,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.muted{color:var(--
 .gene{fill:var(--g)}.gl{fill:var(--gt);font-size:10px;text-anchor:middle}.tick{stroke:var(--line)}.tl{fill:var(--mut);font-size:10px;text-anchor:middle}
 .band{fill:var(--band)}.rl{fill:var(--fg);font-size:12px;font-weight:600}.rs{fill:var(--mut);font-weight:400;font-size:11px}
 .seg.gen,.sw.gen{fill:var(--cg);background:var(--cg)}.seg.ctg,.sw.ctg{fill:var(--c1);background:var(--c1)}
+.seg.meta,.sw.meta{fill:var(--cm);background:var(--cm)}.seg.disc,.sw.disc{fill:var(--cx);background:var(--cx)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
 figure{margin:10px 0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
 figure img{width:100%;height:auto;display:block;background:#fff;border-radius:6px}figcaption{color:var(--mut);font-size:12.5px;margin-top:6px}
@@ -645,6 +721,8 @@ def r_run(run, notes):
             ('References', esc('; '.join(f"{r.get('id')} {r.get('accession')}" for r in run['references']) or '–')),
             ('medaka model', esc(s.get('medaka_model') or '–')),
             ('Flye mode', esc(s.get('flye_mode') or '–')),
+            ('MetaFlye fallback', esc(('on' if s.get('flye_meta_fallback') else 'off') if s.get('flye_mode') == 'isolate'
+                                      and 'flye_meta_fallback' in s else 'n/a (Flye mode meta)' if 'flye_meta_fallback' in s else '–')),
             ('Read filter (chopper)', esc(', '.join(f'{k} {v}' for k, v in (s.get('chopper') or {}).items()) or '–')),
             ('Kraken2', esc('on' if s.get('kraken2_db') else 'off' if 'kraken2_db' in s else '–')),
             ('Drug resistance (SierraPy)', esc('skipped (--skip_sierrapy)' if L.sierrapy_skipped(s)
@@ -671,43 +749,174 @@ def top_hit(c, db):
 
 
 def r_index(data, out: Path):
-    run, S = data['run'], data['samples']
+    run, S, G = data['run'], data['samples'], data.get('genomes') or []
     hiv = data['organism_sections'] == 'hiv1'
-    assembled = [x for x in S if x['status'] == 'assembled']
+    full = [x for x in S if not x.get('sample_group')]
+    frag_of = collections.defaultdict(list)
+    for x in S:
+        if x.get('sample_group'):
+            frag_of[x['sample_group']].append(x)
+    assembled = [x for x in full if x['status'] == 'assembled'] + [g for g in G if g['status'] == 'joined']
     cards = '<div class="cards">' + ''.join(
         f'<div class="card"><div class="v">{v}</div><div class="k">{k}</div></div>' for v, k in (
-            (len(S), 'samples'), (len(assembled), 'with assembled contigs'),
+            (len(full) + len(G), 'samples' + (f' ({len(G)} as two fragments)' if G else '')),
+            (len(assembled), 'with an assembled or joined genome' if G else 'with assembled contigs'),
             (fmt(sum(x['read_qc']['reads'] or 0 for x in S if x['read_qc'])), 'reads after filtering'),
-            (sum(len(x['contigs']) for x in S), 'consensus contigs'))) + '</div>'
+            (sum(len(x['contigs']) for x in full), 'consensus contigs'))) + '</div>'
+    kraken = any(s['kraken2'] for s in S)
+    entries = sorted([('s', x['sample_id'], x) for x in full] + [('g', g['sample'], g) for g in G], key=lambda e: e[1])
     rows = []
-    for x in S:
-        rq, mq = x['read_qc'] or {}, x['mapping_qc'] or {}
-        main = max(x['contigs'], key=lambda c: c['flye_depth'] or 0) if x['contigs'] else None
-        kr = x['kraken2']
-        row = [f'<a href="samples/{esc(x["sample_id"])}.html"><b>{esc(x["sample_id"])}</b></a>',
-               fmt(rq.get('reads')), fmt(rq.get('mean_q'), 1), f"{fmt(mq.get('mean_cov'))}×" if mq.get('mean_cov') is not None else '–',
-               str(len(x['contigs'])) if x['contigs'] else muted('none'),
-               fmt(main['length']) if main else '–']
-        if hiv:
-            hx = main['hxb2'] if main else None
-            skip = x.get('drug_resistance_status') == 'skipped'
-            row += [f"{hx['start']:,}–{hx['end']:,}" if hx else '–',
-                    muted('skipped') if skip else esc(main['subtype']) if main and main['subtype'] else '–',
-                    muted('skipped') if skip else
-                    ', '.join(f'<b>{esc(m)}</b>' for m in drms_of(x)) or (muted('none') if x['drug_resistance'] else '–')]
-        if any(s['kraken2'] for s in S):
-            row.append(esc(f"{kr['top_species'][0]['name']} ({kr['top_species'][0]['pct']:.1f}%)") if kr and kr['top_species'] else '–')
+    for kind, name, x in entries:
+        if kind == 's':
+            rq, mq = x['read_qc'] or {}, x['mapping_qc'] or {}
+            main = max(x['contigs'], key=lambda c: c['flye_depth'] or 0) if x['contigs'] else None
+            kr = x['kraken2']
+            row = [f'<a href="samples/{esc(name)}.html"><b>{esc(name)}</b></a>',
+                   fmt(rq.get('reads')), fmt(rq.get('mean_q'), 1), f"{fmt(mq.get('mean_cov'))}×" if mq.get('mean_cov') is not None else '–',
+                   (str(len(x['contigs'])) if x['contigs'] else muted('none')) +
+                   (' ' + pill('MetaFlye') if x.get('consensus_source') == 'metaflye' else ''),
+                   fmt(main['length']) if main else '–']
+            if hiv:
+                hx = main['hxb2'] if main else None
+                skip = x.get('drug_resistance_status') == 'skipped'
+                row += [f"{hx['start']:,}–{hx['end']:,}" if hx else '–',
+                        muted('skipped') if skip else esc(main['subtype']) if main and main['subtype'] else '–',
+                        muted('skipped') if skip else
+                        ', '.join(f'<b>{esc(m)}</b>' for m in drms_of(x)) or (muted('none') if x['drug_resistance'] else '–')]
+            if kraken:
+                row.append(esc(f"{kr['top_species'][0]['name']} ({kr['top_species'][0]['pct']:.1f}%)") if kr and kr['top_species'] else '–')
+        else:
+            fr = frag_of.get(name, [])
+            reads = [f['read_qc']['reads'] for f in fr if f['read_qc'] and f['read_qc']['reads'] is not None]
+            gn = x['genome']
+            links = ' '.join(f'<a href="samples/{esc(f["sample_id"])}.html">{esc(f.get("fragment") or f["sample_id"])}</a>' for f in fr)
+            row = [f'<a href="genomes/{esc(name)}.html"><b>{esc(name)}</b></a> {genome_pill(x)}<br><span class=muted>{links}</span>',
+                   fmt(sum(reads)) if reads else '–', '–', '–',
+                   'genome' if gn else muted(', '.join(f['fragment'] for f in x['fragments'] if f['source'] != 'missing') or 'none'),
+                   fmt(gn['length']) if gn else '–']
+            if hiv:
+                hx = gn['hxb2'] if gn else None
+                skip = x['drug_resistance_status'] == 'skipped'
+                res = x['resistance']
+                sub = next((r['subtype'] for r in res or [] if r['subtype']), None)
+                drms = sorted({m for r in res or [] for m in r['drms']})
+                src = '' if x['resistance_source'] == 'genome' else f" <span class=muted>({esc(x['resistance_source'] or '')} only)</span>"
+                row += [f"{hx['start']:,}–{hx['end']:,}" if hx else '–',
+                        muted('skipped') if skip else (esc(sub) + src) if sub else '–',
+                        muted('skipped') if skip else
+                        (', '.join(f'<b>{esc(m)}</b>' for m in drms) or (muted('none') if res is not None else '–'))]
+            if kraken:
+                row.append('–')
         rows.append(row)
     head = ['Sample', 'Reads', 'Mean Q', 'Mean coverage', 'Contigs', 'Main contig nt']
     if hiv:
         head += ['Main contig on HXB2', 'Subtype (main)', 'DRMs']
-    if any(s['kraken2'] for s in S):
+    if kraken:
         head.append('Kraken2 top species')
     body = cards + r_run(run, data['notes']) + '<h2 id="samples">Samples</h2>' + table(head, rows, num=(1, 2, 3, 5)) + \
         '<p class="note">Main contig = consensus contig with the highest Flye depth. DRMs = surveillance DRMs plus ' \
-        'mutations contributing a penalty score ≥ 15 to any drug (SierraPy / Stanford HIVdb), over all contigs.</p>'
-    page(out / 'index.html', f'{run["name"]} · run report', f'{len(S)} samples · generated {esc(data["generated"])}', body,
+        'mutations contributing a penalty score ≥ 15 to any drug (SierraPy / Stanford HIVdb), over all contigs.' + \
+        (' A two-fragment sample is one row: its joined genome, or, when not joined, its drug-resistance fragment; ' \
+         'its fragments are linked below its name.' if G else '') + '</p>'
+    page(out / 'index.html', f'{run["name"]} · run report', f'{len(full) + len(G)} samples · generated {esc(data["generated"])}', body,
          toc=[('run', 'Run'), ('samples', 'Samples')])
+
+
+def r_resistance(res):
+    """SierraPy results (ContigResistance[]) as per-sequence blocks."""
+    b = ''
+    for r in res:
+        gm = '; '.join(f"{gn['gene']} {gn['first_aa']}–{gn['last_aa']}: " + (', '.join(
+            f'<b>{esc(m["text"])}</b>' if m['sdrm'] else esc(m['text']) for m in gn['mutations']) or muted('none'))
+            for gn in r['genes'])
+        above = [d for d in r['drugs'] if d['level'] >= 2]
+        drows = [[esc(d['drug_class']), esc(d['drug']), fmt(d['score']), res_cell(d['level'], d['text']),
+                  esc('; '.join(f"{'+'.join(p['mutations'])} ({p['score']:g})" for p in d['partial']))]
+                 for d in sorted(r['drugs'], key=lambda d: (CLASS_ORDER.index(d['drug_class'])
+                                                            if d['drug_class'] in CLASS_ORDER else 9, d['drug']))]
+        b += f'<h4>{esc(r["contig"])} · {esc(r["subtype"])}</h4><p>{gm}</p>' + \
+             (f'<p class="note">{len(above)} drug(s) above susceptible.</p>' if above else '') + \
+             f'<details><summary>Per-drug scores ({len(r["drugs"])} drugs)</summary>' + table(
+                 ['Class', 'Drug', 'Score', 'Interpretation', 'Contributing mutations (score)'], drows, num=(2,)) + '</details>'
+    return (b or muted('No sequence with PR/RT/IN.')) + \
+        '<p class="note">Mutations vs the subtype B consensus as listed by SierraPy (bold = surveillance DRM); per-drug ' \
+        'penalty score and level from Stanford HIVdb.</p>'
+
+
+GENOME_STATUS = {'joined': ('joined', 'good'), 'not_joined_discordant': ('not joined: F1/F2 discordant', 'bad'),
+                 'not_joined_no_overlap': ('not joined: no usable overlap', 'warn'),
+                 'missing_fragment': ('not joined: fragment missing', 'warn')}
+
+
+def genome_pill(g):
+    t, k = GENOME_STATUS.get(g['status'], (g['status'], ''))
+    return pill(t, k)
+
+
+def r_genome(data, g, out: Path, prev, nxt):
+    S, hiv = g['sample'], data['organism_sections'] == 'hiv1'
+    nav = ' · '.join(x for x in (f'<a href="{esc(prev)}.html">← {esc(prev)}</a>' if prev else '',
+                                 f'<a href="{esc(nxt)}.html">{esc(nxt)} →</a>' if nxt else '') if x)
+    body, toc = '', [('fragments', 'Fragments')]
+    src = {'flye': 'Flye (isolate) contig', 'metaflye': 'MetaFlye contig', 'readseed': 'read-seeded consensus',
+           'missing': 'missing'}
+    body += '<h2 id="fragments">Fragments</h2>' + table(
+        ['Fragment', 'Consensus from', 'Contig', 'Length', 'Reads used', 'HXB2 span'],
+        [[f'<a href="../samples/{esc(f["sample_id"])}.html">{esc(f["fragment"])}</a>', esc(src.get(f['source'], f['source'] or '–')),
+          esc(f['contig'] or '–'), fmt(f['length']), fmt(f['reads']),
+          f"{f['hxb2']['start']:,}–{f['hxb2']['end']:,}" if f['hxb2'] else '–'] for f in g['fragments']], num=(3, 4)) + \
+        '<p class="note">Each fragment\'s consensus: its usable Flye contig (covering half the expected span, oriented, ' \
+        'a duplicated end copy cut), else the MetaFlye contig, else a consensus seeded from one read and polished twice.</p>'
+    ov = g['overlap']
+    if ov:
+        toc.append(('overlap', 'Overlap'))
+        f1, f2 = (([f['fragment'] for f in g['fragments']]) + ['F1', 'F2'])[:2]
+        body += '<h2 id="overlap">Overlap</h2>' + kv_table(
+            [('Verdict', pill(ov['verdict'] or '–', 'good' if (ov['verdict'] or '').startswith('same_virus') else
+                              'bad' if ov['verdict'] == 'DISCORDANT' else 'warn')),
+             ('Overlap', f"{fmt(ov['bp'])} bp, identity {fmt((ov['identity'] or 0) * 100, 2)}%"
+                         + ('' if ov.get('at_fragment_ends') in (None, True) else ' (not at the fragment ends)')),
+             ('Inner window', f"{fmt(ov.get('window_bp'))} bp ({esc(ov.get('primers') or '–')})"),
+             ('Columns', f"fixed {fmt(ov.get('fixed'))} · shared {fmt(ov.get('shared'))} · one-sided {fmt(ov.get('one_sided'))} · "
+                         f"indel {fmt(ov.get('indel_disc'))} · low depth {fmt(ov.get('low_depth'))}"),
+             ('Junction', f"{esc(f1)} up to {fmt(ov['junction'][0])}, {esc(f2)} from {fmt(ov['junction'][1])}" if ov.get('junction') else '–'),
+             ('Reads used', f"{esc(f1)} {fmt(ov.get('reads_f1'))} · {esc(f2)} {fmt(ov.get('reads_f2'))}"),
+             ('Median depth in window', f"{esc(f1)} {fmt(ov.get('depth_f1'))} · {esc(f2)} {fmt(ov.get('depth_f2'))}"),
+             ('Reads like the other fragment', f"{esc(f1)} reads {esc(f2)}-like {fmt(ov.get('cross_f1'), 3)} · "
+                                               f"{esc(f2)} reads {esc(f1)}-like {fmt(ov.get('cross_f2'), 3)}")]) + \
+            '<p class="note">Each fragment\'s reads are mapped to the joined candidate and compared column by column ' \
+            'between the overlap primers. Fixed = the two fragments\' majority bases differ and neither is in the other ' \
+            'fragment\'s reads (≥ 2: DISCORDANT, not joined). Shared/one-sided = a polymorphism seen in both or one ' \
+            'fragment.</p>'
+    if g['genome']:
+        toc.append(('genome', 'Genome'))
+        gn = g['genome']
+        body += '<h2 id="genome">Genome</h2>' + kv_table(
+            [('Sequence', f'<code>{esc(gn["name"])}</code>'), ('Length', fmt(gn['length'])),
+             ('HXB2 span', f"{gn['hxb2']['start']:,}–{gn['hxb2']['end']:,} ({fmt(gn['hxb2']['covered'])} bp covered)"
+                           if gn['hxb2'] else '–')] +
+            [(f'{db} top hit', f"{esc(h[0]['accession'])} · {esc(h[0]['title'][:70])} · {fmt(h[0]['pct_identity'], 1)}% id"
+              if h else muted('no hit')) for db, h in gn['blast'].items()])
+    if g['hxb2_map']:
+        toc.append(('map', 'HXB2 map'))
+        body += '<h2 id="map">Fragments and genome on HXB2</h2>' + genome_map(g['hxb2_map']) + legend(
+            [('ctg', 'fragment'), ('disc', 'fragment, discordant'), ('gen', 'joined genome')])
+    if hiv:
+        toc.append(('drm', 'Drug resistance'))
+        srcs = 'the joined genome' if g['resistance_source'] == 'genome' else f"fragment {g['resistance_source']} only"
+        body += f'<h2 id="drm">Drug resistance ({esc(srcs)})</h2>'
+        if g['drug_resistance_status'] == 'skipped':
+            body += '<p>' + pill('skipped', 'warn') + ' SierraPy was not run: <code>--skip_sierrapy</code>. ' \
+                    'This is not a finding of no resistance.</p>'
+        elif g['resistance'] is not None:
+            body += r_resistance(g['resistance'])
+        else:
+            body += muted('No SierraPy result.')
+        if g['resistance_source'] != 'genome':
+            body += '<p class="note">Not joined: drug resistance comes from the scheme\'s drug-resistance fragment, ' \
+                    'which holds PR, RT and IN. There is no whole-genome sequence.</p>'
+    page(out / 'genomes' / f'{S}.html', f'{S} · {data["run"]["name"]}',
+         f'{genome_pill(g)} two-fragment sample ({esc(g["scheme"] or "–")}) {nav}', body, prefix='../', toc=toc)
 
 
 def r_sample(data, smp, out: Path, prev, nxt):
@@ -802,23 +1011,7 @@ def r_sample(data, smp, out: Path, prev, nxt):
             'no resistance.</p>'
     if smp['drug_resistance'] is not None:
         toc.append(('drm', 'Drug resistance'))
-        b = ''
-        for r in smp['drug_resistance']:
-            gm = '; '.join(f"{gn['gene']} {gn['first_aa']}–{gn['last_aa']}: " + (', '.join(
-                f'<b>{esc(m["text"])}</b>' if m['sdrm'] else esc(m['text']) for m in gn['mutations']) or muted('none'))
-                for gn in r['genes'])
-            above = [d for d in r['drugs'] if d['level'] >= 2]
-            drows = [[esc(d['drug_class']), esc(d['drug']), fmt(d['score']), res_cell(d['level'], d['text']),
-                      esc('; '.join(f"{'+'.join(p['mutations'])} ({p['score']:g})" for p in d['partial']))]
-                     for d in sorted(r['drugs'], key=lambda d: (CLASS_ORDER.index(d['drug_class'])
-                                                                if d['drug_class'] in CLASS_ORDER else 9, d['drug']))]
-            b += f'<h4>{esc(r["contig"])} · {esc(r["subtype"])}</h4><p>{gm}</p>' + \
-                 (f'<p class="note">{len(above)} drug(s) above susceptible.</p>' if above else '') + \
-                 f'<details><summary>Per-drug scores ({len(r["drugs"])} drugs)</summary>' + table(
-                     ['Class', 'Drug', 'Score', 'Interpretation', 'Contributing mutations (score)'], drows, num=(2,)) + '</details>'
-        body += '<h2 id="drm">Drug resistance per contig (SierraPy)</h2>' + (b or muted('No contig with PR/RT/IN.')) + \
-            '<p class="note">Mutations vs the subtype B consensus as listed by SierraPy (bold = surveillance DRM); per-drug ' \
-            'penalty score and level from Stanford HIVdb.</p>'
+        body += '<h2 id="drm">Drug resistance per contig (SierraPy)</h2>' + r_resistance(smp['drug_resistance'])
     if smp['variants']:
         toc.append(('variants', 'Variants'))
         vs = smp['variants']
@@ -843,6 +1036,11 @@ def r_sample(data, smp, out: Path, prev, nxt):
         body = muted('No ViroWatch output for this sample.')
     status = {'assembled': pill('assembled', 'good'), 'no_assembly': pill('no assembly', 'warn'),
               'no_output': pill('no output', 'bad')}[smp['status']]
+    if smp.get('consensus_source') == 'metaflye':
+        status += ' ' + pill('MetaFlye fallback')
+    if smp.get('sample_group'):
+        status += f' fragment {esc(smp["fragment"])} of <a href="../genomes/{esc(smp["sample_group"])}.html">' \
+                  f'{esc(smp["sample_group"])}</a> ·'
     page(out / 'samples' / f'{sid}.html', f'{sid} · {data["run"]["name"]}', f'{status} {nav}', body, prefix='../', toc=toc)
 
 
@@ -852,6 +1050,12 @@ def render(data, out: Path):
     ids = [s['sample_id'] for s in data['samples']]
     for i, s in enumerate(data['samples']):
         r_sample(data, s, out, ids[i - 1] if i else None, ids[i + 1] if i + 1 < len(ids) else None)
+    G = data.get('genomes') or []
+    if G:
+        (out / 'genomes').mkdir(parents=True, exist_ok=True)
+        gids = [g['sample'] for g in G]
+        for i, g in enumerate(G):
+            r_genome(data, g, out, gids[i - 1] if i else None, gids[i + 1] if i + 1 < len(gids) else None)
 
 
 # ══════════════════════════════════════════════════════════════════ CLI
