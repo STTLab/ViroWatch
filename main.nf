@@ -82,7 +82,8 @@ def writeManifestInputs() {
             kraken2_db        : params.kraken2_db ?: null,
             kraken2_confidence: params.kraken2_confidence,
             mapping_reference : params.mapping_reference ?: null,
-            skip_sierrapy     : boolParam('skip_sierrapy')
+            skip_sierrapy     : boolParam('skip_sierrapy'),
+            use_local_python  : boolParam('use_local_python')
         ],
         references       : (params.references ?: []).collect { r ->
             def m = [id: r.id, accession: r.accession]

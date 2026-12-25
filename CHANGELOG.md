@@ -42,6 +42,10 @@
   simulated from HXB2 (`assets/test_data/simulate_fragments.py`; one has 3 fixed SNVs in the
   overlap and is DISCORDANT).
 - New environment `envs/fragment_join.yaml` and its Seqera community container.
+- **`--use_local_python`** (default `false`): every task runs with `PYTHONNOUSERSITE=1`, so Python
+  packages in the user's `~/.local` are not used. On the lab server they had replaced the pinned
+  Biopython (1.87 loaded instead of 1.85). `true` lets tasks use them. Recorded in
+  `manifest_inputs.json` settings.
 
 - **`--skip_sierrapy`** (default `false`): do not run SierraPy (Stanford HIVdb drug resistance).
   It is the user's choice only; the pipeline never sets it. When set:

@@ -123,6 +123,13 @@
                     "type": "string",
                     "description": "Bandage executable; when set, the report includes assembly graph images"
                 },
+                "use_local_python": {
+                    "type": "boolean",
+                    "default": false,
+                    "title": "Use ~/.local Python packages",
+                    "description": "By default every task runs with PYTHONNOUSERSITE=1, so Python packages installed with pip --user (~/.local) cannot override the versions in the pipeline's environments and containers. true = let tasks use them.",
+                    "fa_icon": "fab fa-python"
+                },
                 "snpeff_config": {
                     "type": "string",
                     "format": "file-path",

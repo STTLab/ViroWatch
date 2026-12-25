@@ -183,6 +183,7 @@ stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence
 | `--blast.taxdb` | BLASTDB taxonomy directory (scientific names) | `null` |
 | `--report` | Build the run report at the end of a full run | `true` |
 | `--report_hxb2` / `--report_blastn` / `--report_bandage` | Run report inputs, see [`REPORT_CONTRACT.md`](REPORT_CONTRACT.md) | `null` |
+| `--use_local_python` | Let tasks use Python packages from `~/.local` (`pip install --user`). By default every task runs with `PYTHONNOUSERSITE=1`, so such packages cannot override the versions in the pipeline's environments | `false` |
 | `--snpeff_config` | Path to custom SnpEff config file | `null` (SnpEff's own) |
 | `--snpeff_datadir` | Path to SnpEff data directory (passed as `-dataDir`) | `null` |
 | `--publish_dir_mode` | Nextflow publishDir mode | `copy` |
