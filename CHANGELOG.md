@@ -1,8 +1,47 @@
 # ViroWatch-HIV Changelog
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 ### Added
+
+- **Two-fragment samples.** A sample sequenced as two overlapping amplicons has one samplesheet
+  row per fragment, in the new optional `fragment` column; one row without a fragment is a full
+  genome, as before, and both kinds can be in one run. The fragments, their expected HXB2 spans,
+  the overlap primers and the scoring thresholds come from `--fragment_scheme` (default
+  `assets/schemes/hiv1_2frag.json`: F1 HXB2 525–5211, F2 4900–9612). Any other row layout stops
+  the run before any task, naming the sample. Each fragment is processed as `<sample>_<fragment>`;
+  then the new `fragment_join` stage, ported from the lab's release scripts
+  (`one_sample.sh`, `score_overlap.py`, `join_fragments.py`):
+  - takes each fragment's usable contig (covering half its expected span, oriented to HXB2, a
+    duplicated end copy cut off), else a read-seeded consensus (seed read polished twice with
+    medaka), using `--fragment_subsample` reads (1000) picked with `--fragment_seed` (11);
+  - scores the overlap with each fragment's reads between the overlap primers;
+  - joins the fragments and polishes the genome once with all the reads (`<sample>_genome.fa`),
+    then runs SierraPy and BLAST on it;
+  - does not join when the overlap has 2 or more fixed differences (DISCORDANT), is outside
+    100–600 bp or below 85% identity, or a fragment has no consensus. The fragments are then
+    reported separately and SierraPy runs on F1 only.
+
+  Everything is published to `<sample>/06_fragment_join/` (`join.json`, `overlap_score.tsv`,
+  `fragment_source.tsv`, ...). The Airflow DAG runs `fragment_join` after `polish_consensus`.
+- **MetaFlye fallback** (`--flye_meta_fallback`, default `true`, with `--flye_mode isolate`): an
+  id whose isolate assembly gave no usable contig is assembled again with `flye --meta`, published
+  to `01_flye_meta/`, `02_racon_meta/`, `03_medaka_consensus_meta/`. Usable: for a fragment a
+  contig covering half its expected span, for a full genome any contig. Where the fallback ran,
+  its consensus is the one SierraPy, BLAST, QUAST, the manifest and the report use.
+- **NosoGraph manifest 1.3.** A two-fragment sample is one `sample_id` with read sets
+  `<sample>_<fragment>` (each fragment's own results) and `<sample>_genome`: the joined genome (or,
+  when not joined, the fragments) as `assembly_contigs` with `status`, `verdict`,
+  `resistance_source`, `fragment_sources` and `overlap_score`, and the genome-level drug
+  resistance and BLAST hits. Full-genome samples are unchanged. Checked with nosograph-py 1.3 and
+  a Neo4j import.
+- **Run report schema 1.2:** one index row per sample, a page per two-fragment sample
+  (`report/genomes/<sample>.html`: fragments, overlap, verdict, HXB2 map, drug resistance),
+  `genomes[]`, `samples[].fragment` / `sample_group` / `consensus_source`, and the new settings.
+- **`test_fragments` profile:** one full-genome and two two-fragment samples, with F1/F2 reads
+  simulated from HXB2 (`assets/test_data/simulate_fragments.py`; one has 3 fixed SNVs in the
+  overlap and is DISCORDANT).
+- New environment `envs/fragment_join.yaml` and its Seqera community container.
 
 - **`--skip_sierrapy`** (default `false`): do not run SierraPy (Stanford HIVdb drug resistance).
   It is the user's choice only; the pipeline never sets it. When set:

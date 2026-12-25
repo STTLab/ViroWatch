@@ -35,6 +35,43 @@ A relative `fastq` path is read from the samplesheet's own folder, so the sheet 
 whatever folder you launch from. (A path relative to the launch folder, as older sheets
 used, is still found when no such file sits next to the sheet.)
 
+### Two-fragment samples
+
+A sample sequenced as two overlapping amplicons has one row per fragment, named in the
+optional `fragment` column:
+
+```csv
+sample,fastq,fragment
+S01,/data/reads/S01.fastq.gz,
+S02,/data/reads/S02_F1.fastq.gz,F1
+S02,/data/reads/S02_F2.fastq.gz,F2
+```
+
+The fragments come from the scheme, `--fragment_scheme` (default
+`assets/schemes/hiv1_2frag.json`): F1 and F2, their expected HXB2 spans, the primers inside
+their overlap, and the scoring thresholds. A sample is either one row without a fragment or
+exactly one row per fragment of the scheme; anything else stops the run before any task, naming
+the sample. Reads pooled at library prep must be split by fragment beforehand.
+
+Each fragment goes through the pipeline as `<sample>_<fragment>`, as any sample does. Then, per
+sample (`<sample>/06_fragment_join/`):
+
+1. Each fragment's consensus: its usable Flye contig (one covering half its expected span,
+   oriented to HXB2, a duplicated end copy cut off), else the MetaFlye contig (with
+   `--flye_mode isolate`), else a consensus seeded from one read and polished twice with medaka.
+   `fragment_source.tsv` says which.
+2. The overlap is found by aligning the two consensus sequences. Outside 100–600 bp, or below
+   85% identity, the sample is not joined.
+3. Each fragment's reads (`--fragment_subsample` of them, picked with `--fragment_seed`) are
+   mapped to the joined candidate and compared column by column between the primers. Two or more
+   fixed differences: DISCORDANT, not joined. Otherwise the fragments are joined at a confident
+   column and the genome is polished once with all the reads: `<sample>_genome.fa`.
+4. SierraPy and BLAST run on the genome; when not joined, SierraPy runs on F1 only (PR, RT and
+   IN lie in F1).
+
+`join.json` and `overlap_score.tsv` record the verdict and the numbers behind it. ViroWatch
+reports what it did; it does not filter or curate samples.
+
 ## Running the full pipeline
 
 ```bash
@@ -78,6 +115,7 @@ nextflow run STTLab/ViroWatch \
 | `docker` | Docker containers |
 | `singularity` | Singularity/Apptainer containers |
 | `test` | Built-in stub samplesheet for topology checks |
+| `test_fragments` | Mixed samplesheet: one full-genome and two two-fragment samples (simulated from HXB2), `--flye_mode isolate` |
 | `slurm` | Submit all processes to SLURM |
 
 Combine profiles with commas: `-profile test,docker`.
@@ -92,9 +130,11 @@ This provides a fast way to verify pipeline wiring, channel connectivity, proces
 
 ```bash
 nextflow run . -profile test -stub-run
+nextflow run . -profile test_fragments -stub-run    # with two-fragment samples
 ```
 
-This exercises the full Nextflow DAG (22 processes) without invoking any tools.
+This exercises the full Nextflow DAG (22 processes; more with `test_fragments`) without
+invoking any tools.
 
 ## Staged execution (Airflow mode)
 
@@ -109,6 +149,7 @@ nextflow run . --stage map_qc           --outdir $OUTDIR -profile conda -resume 
   --mapping_reference assets/refs/CRF01_AE.fa --mapping_reference_gff assets/refs/CRF01_AE.gff
 nextflow run . --stage assembly         --outdir $OUTDIR -profile conda -resume
 nextflow run . --stage polish_consensus --outdir $OUTDIR -profile conda -resume
+nextflow run . --stage fragment_join    --outdir $OUTDIR -profile conda -resume
 nextflow run . --stage variant          --outdir $OUTDIR -profile conda -resume
 nextflow run . --stage sequence_analyses --outdir $OUTDIR -profile conda -resume
 nextflow run . --stage aggregate_qc     --outdir $OUTDIR -profile conda -resume
@@ -117,7 +158,8 @@ nextflow run . --stage report           --outdir $OUTDIR -profile conda
 ```
 
 See `airflow/virowatch_hiv_dag.py` for Airflow automation that orchestrates these
-stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence_analyses`).
+stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence_analyses` ‖
+`fragment_join`). Pass the same settings (e.g. `--flye_mode isolate`) to every stage.
 
 ## Key parameters
 
@@ -130,6 +172,10 @@ stages with proper parallelism (`map_qc` ‖ `assembly`; `variant` ‖ `sequence
 | `--mapping_reference_gff` | GFF3 annotation for the mapping reference | *required for `all`, `map_qc`* |
 | `--medaka_model` | Medaka model; must match the basecaller model the reads were called with | `r1041_e82_400bps_sup_v5.2.0` |
 | `--flye_mode` | `meta` (`flye --meta`) or `isolate` | `meta` |
+| `--flye_meta_fallback` | With `--flye_mode isolate`: assemble again with `flye --meta` when the isolate assembly gave no usable contig (a fragment: none covering half its expected span; a full genome: none at all). Published to `01_flye_meta/`, `02_racon_meta/`, `03_medaka_consensus_meta/`; that consensus is then the one SierraPy, BLAST and the manifest use | `true` |
+| `--fragment_scheme` | Fragment scheme JSON for two-fragment samples | `assets/schemes/hiv1_2frag.json` |
+| `--fragment_subsample` | Reads per fragment for the read-seeded consensus, the overlap scoring and the genome polish | `1000` |
+| `--fragment_seed` | Seed for picking those reads | `11` |
 | `--kraken2_db` | Kraken2 database; turns on taxonomic read QC | `null` (off) |
 | `--kraken2_confidence` | Kraken2 confidence threshold | `0.0` |
 | `--skip_sierrapy` | Do not run SierraPy (drug resistance). The manifest then has no `hiv_drug_resistance` artifact and the report says "skipped". Under `--stage`, pass it to every stage | `false` |
@@ -183,7 +229,15 @@ column from the samplesheet.
 │   ├── 04_quast/                      # QUAST assembly QC
 │   ├── 05_blast/                      # BLASTN results (per configured database)
 │   ├── 05_medaka_variant/<REF>/       # Annotated VCF per reference
-│   └── sierrapy_result.0json          # Stanford HIVDB drug resistance
+│   ├── sierrapy_result.0json          # Stanford HIVDB drug resistance
+│   └── 0{1,2,3}_*_meta/               # MetaFlye fallback (--flye_mode isolate)
+├── <sample>/06_fragment_join/         # Two-fragment samples (the fragments are <sample>_F1/, _F2/):
+│   ├── join.json                      #   status, verdict, fragment sources, overlap numbers
+│   ├── overlap_score.tsv, overlap_columns.tsv, overlap_reads.tsv, candidate.fa, F1/F2.bam
+│   ├── <sample>_genome.fa             #   joined and polished genome (joined only)
+│   ├── <sample>_F1.fa, <sample>_F2.fa, <sample>_fragments.fa, fragment_source.tsv
+│   ├── sierrapy_result.0json          #   drug resistance: genome, or F1 when not joined
+│   └── 05_blast/                      #   BLAST of the genome
 ├── multiqc/                           # MultiQC aggregated report
 ├── pipeline_info/                     # Nextflow execution reports + software versions
 ├── manifest.json                      # NosoGraph run manifest

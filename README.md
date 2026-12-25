@@ -39,7 +39,8 @@ It processes ONT HIV-1 reads (R10.4.1 sup) through:
 | `read_qc` | SeqKit rmdup → Chopper → NanoStat (→ Kraken2, optional) | filtered reads + QC stats |
 | `map_qc` | Minimap2 → Qualimap BamQC | mapping metrics and coverage |
 | `assembly` | Flye (`--flye_mode meta` default, or `isolate`) | draft assembly (1 contig per genome region) |
-| `polish_consensus` | Racon ×3 → Medaka | polished consensus FASTA |
+| `polish_consensus` | Racon ×3 → Medaka (→ MetaFlye fallback with `--flye_mode isolate`) | polished consensus FASTA |
+| `fragment_join` | contig pick or read-seeded consensus → overlap score → join → Medaka, SierraPy, BLASTN | two-fragment samples: joined genome or fragments, verdict |
 | `variant` | Medaka-variant → bcftools → SnpEff | annotated VCF per reference |
 | `sequence_analyses` | SierraPy (Stanford HIVDB) + BLASTN | drug-resistance JSON + BLAST TSV/JSON |
 | `aggregate_qc` | QUAST + MultiQC | assembly stats + aggregated QC report |
@@ -96,12 +97,22 @@ nextflow run . \
   -resume
 ```
 
-**Samplesheet format** (`sample,fastq`):
+**Samplesheet format** (`sample,fastq`, optional `fragment`):
 ```csv
-sample,fastq
-sample_01,/data/sample_01.fastq.gz
-sample_02,/data/sample_02.fastq.gz
+sample,fastq,fragment
+sample_01,/data/sample_01.fastq.gz,
+sample_02,/data/sample_02_F1.fastq.gz,F1
+sample_02,/data/sample_02_F2.fastq.gz,F2
 ```
+
+A full-genome sample has one row and no fragment. A sample sequenced as two overlapping
+amplicons has one row per fragment of the scheme (`--fragment_scheme`, default
+[`assets/schemes/hiv1_2frag.json`](assets/schemes/hiv1_2frag.json): F1 HXB2 525–5211, F2
+4900–9612, the overlap primers and the scoring thresholds). Each fragment is assembled on its own
+(`<sample>_F1`, `<sample>_F2`); the two are then scored over their overlap with their reads and
+joined into one genome, unless they disagree (DISCORDANT: two or more fixed differences), in
+which case they are reported separately and drug resistance comes from F1. Both kinds of sample
+can be in one run.
 
 ### Profiles
 
@@ -113,6 +124,7 @@ sample_02,/data/sample_02.fastq.gz
 | `docker` | Docker containers |
 | `singularity` | Singularity/Apptainer containers |
 | `test` | Built-in stub samplesheet for topology checks |
+| `test_fragments` | The test profile with a mixed samplesheet: one full-genome and two two-fragment samples (simulated from HXB2) |
 | `slurm` | SLURM cluster submission |
 
 ### References and site-specific parameters
@@ -175,7 +187,10 @@ All outputs follow the `0N_` per-sample layout under `<outdir>/`:
 │   ├── 04_quast/
 │   ├── 05_blast/
 │   ├── 05_medaka_variant/<REF>/
-│   └── sierrapy_result.0json
+│   ├── sierrapy_result.0json
+│   └── 01_flye_meta/, 02_racon_meta/, 03_medaka_consensus_meta/   (MetaFlye fallback)
+├── <sample>/06_fragment_join/   (two-fragment samples: <sample>_genome.fa, join.json, overlap
+│                                 scores, fragment consensus, SierraPy and BLAST of the genome)
 ├── multiqc/
 ├── pipeline_info/           (software versions, Nextflow reports, run settings)
 ├── manifest.json            (NosoGraph run manifest)
