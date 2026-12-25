@@ -2,15 +2,15 @@ include { SIERRAPY } from '../../modules/local/sierrapy'
 include { BLASTN   } from '../../modules/local/blastn'
 
 // Drug resistance profiling (SIERRAPY → Stanford HIVDB, unless --skip_sierrapy) and sequence
-// identification (BLASTN → core_nt + los_alamos), both run in parallel
-// against the medaka consensus.
-//
-// ch_consensus: [meta, path(consensus.contig_renamed.fa)]  meta = {id: <sample>}
+// identification (BLASTN → core_nt + los_alamos), both run in parallel.
+// Per id both get the medaka consensus; for a two-fragment sample (JOIN_FRAGMENTS) SierraPy gets
+// the joined genome or, when not joined, the drm fragment, and BLAST only the joined genome.
 
 workflow SEQUENCE_ANALYSES {
     take:
-    ch_consensus  // channel: [meta, consensus.contig_renamed.fa]
-    skip_sierrapy // boolean: --skip_sierrapy, read by main.nf
+    ch_sierrapy_in // channel: [meta, fasta] for SierraPy
+    ch_blast_in    // channel: [meta, fasta] for BLAST
+    skip_sierrapy  // boolean: --skip_sierrapy, read by main.nf
 
     main:
     ch_versions = channel.empty()
@@ -20,7 +20,7 @@ workflow SEQUENCE_ANALYSES {
     if (skip_sierrapy) {
         log.info "[ViroWatch] sequence_analyses: SierraPy (drug resistance) skipped (--skip_sierrapy)."
     } else {
-        SIERRAPY(ch_consensus)
+        SIERRAPY(ch_sierrapy_in)
         ch_sierrapy = SIERRAPY.out.results
         ch_versions = ch_versions.mix(SIERRAPY.out.versions.first())
     }
@@ -56,10 +56,10 @@ workflow SEQUENCE_ANALYSES {
     def ch_dbs = channel.fromList(db_specs)
     def taxdb  = params.blast.taxdb ? file(params.blast.taxdb, checkIfExists: true) : []
 
-    ch_blast_input = ch_consensus
+    ch_blast_input = ch_blast_in
         .combine(ch_dbs)
         .map { sample_meta, consensus_fa, db_spec ->
-            def blast_meta = [
+            def blast_meta = sample_meta + [
                 id:      sample_meta.id,
                 db_id:   db_spec.db_id,
                 db_name: db_spec.db ? file(db_spec.db).name : 'stub_db',

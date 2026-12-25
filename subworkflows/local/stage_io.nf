@@ -137,12 +137,25 @@ workflow STAGE_IO_ASSEMBLY {
 
 workflow STAGE_IO_FLYE_INFO {
     emit:
+    publishedFiles('01_flye/assembly_info.txt')
+}
+
+// ── Inputs of the fragment_join stage ────────────────────────────────────────
+// The isolate (or default) and MetaFlye consensus and Flye assembly_info of every id.
+
+workflow STAGE_IO_FRAGMENT_INPUTS {
+    emit:
+    iso_renamed  = publishedFiles('03_medaka_consensus/consensus.contig_renamed.fa')
+    iso_info     = publishedFiles('01_flye/assembly_info.txt')
+    meta_renamed = publishedFiles('03_medaka_consensus_meta/consensus.contig_renamed.fa')
+    meta_info    = publishedFiles('01_flye_meta/assembly_info.txt')
+}
+
+// [meta, file] for <outdir>/<id>/<rel>, for every id that has it
+def publishedFiles(String rel) {
     channel
-        .fromPath("${params.outdir}/*/01_flye/assembly_info.txt")
-        .map { f ->
-            def meta = sampleMeta(f.parent.parent.name)
-            [meta, f]
-        }
+        .fromPath("${params.outdir}/*/${rel}")
+        .map { f -> [sampleMeta(f.parent.parent.name), f] }
 }
 
 // ── Polished consensus from outdir → [meta, fasta] ───────────────────────────

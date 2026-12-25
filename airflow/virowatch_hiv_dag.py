@@ -10,12 +10,15 @@ DAG topology
 
   read_qc ──► map_qc ──────────────────────────────────────────┐
           └──► assembly ──► polish_consensus ──► variant ───────┤──► aggregate_qc ──► emit_manifest ──► report
-                                             └──► sequence_analyses ──┘
+                                             ├──► sequence_analyses ──┤
+                                             └──► fragment_join ──────┘
 
 * ``map_qc`` and ``assembly`` run in parallel after ``read_qc``.
-* ``variant`` and ``sequence_analyses`` run in parallel after ``polish_consensus``.
-* ``aggregate_qc`` waits for all three (``map_qc``, ``variant``,
-  ``sequence_analyses``) before scanning the outdir for MultiQC.
+* ``variant``, ``sequence_analyses`` and ``fragment_join`` run in parallel after
+  ``polish_consensus`` (which includes the MetaFlye fallback with ``--flye_mode isolate``).
+* ``fragment_join`` handles two-fragment samples (samplesheet column ``fragment``); with
+  none in the samplesheet it has nothing to do.
+* ``aggregate_qc`` waits for all of them before scanning the outdir for MultiQC.
 * ``emit_manifest`` writes the NosoGraph run manifest; ``report`` builds the run report from it.
 
 Configuration
@@ -36,6 +39,8 @@ Optional params (defaults usually sufficient):
   profile             conda | docker | singularity | slurm
   extra_args          Any additional nextflow flags appended to every stage
   skip_sierrapy       true = do not run SierraPy (drug resistance); passed to every stage
+  Pipeline settings such as --flye_mode isolate or --fragment_subsample go in extra_args, which
+  every stage gets, so each stage records the same settings.
 """
 
 from __future__ import annotations
@@ -178,7 +183,9 @@ with DAG(
     polish_consensus = BashOperator(
         task_id="polish_consensus",
         bash_command=_nf("polish_consensus"),
-        doc_md="Racon ×3 → Medaka consensus. Publishes polished consensus to 02_racon/ and 03_medaka_consensus/.",
+        doc_md="Racon ×3 → Medaka consensus. Publishes polished consensus to 02_racon/ and 03_medaka_consensus/. "
+               "With --flye_mode isolate, ids without a usable contig are assembled again with flye --meta "
+               "(01_flye_meta/, 02_racon_meta/, 03_medaka_consensus_meta/).",
     )
 
     # variant and sequence_analyses both consume medaka consensus — run in parallel
@@ -194,7 +201,15 @@ with DAG(
         doc_md="SierraPy (Stanford HIVDB drug resistance, unless skip_sierrapy) + BLASTN (core_nt + Los Alamos), in parallel. Publishes sierrapy_result.0json and 05_blast/.",
     )
 
-    # aggregate_qc runs after map_qc, variant, and sequence_analyses are all done
+    fragment_join = BashOperator(
+        task_id="fragment_join",
+        bash_command=_nf("fragment_join"),
+        doc_md="Two-fragment samples: each fragment's consensus (picked contig or read-seeded), overlap "
+               "scored with the reads, joined unless DISCORDANT; SierraPy + BLASTN on the genome (SierraPy "
+               "on the drm fragment when not joined). Publishes <sample>/06_fragment_join/.",
+    )
+
+    # aggregate_qc runs after map_qc, variant, sequence_analyses and fragment_join are all done
     # so MultiQC has all QC outputs available when it scans the outdir.
     aggregate_qc = BashOperator(
         task_id="aggregate_qc",
@@ -235,6 +250,6 @@ with DAG(
 
     read_qc >> [map_qc, assembly]
     assembly >> polish_consensus
-    polish_consensus >> [variant, sequence_analyses]
-    [map_qc, variant, sequence_analyses] >> aggregate_qc
+    polish_consensus >> [variant, sequence_analyses, fragment_join]
+    [map_qc, variant, sequence_analyses, fragment_join] >> aggregate_qc
     aggregate_qc >> emit_manifest >> report

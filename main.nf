@@ -9,6 +9,7 @@ include { MAP_QC           } from './subworkflows/local/map_qc'
 include { ASSEMBLY         } from './subworkflows/local/assembly'
 include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
 include { META_FALLBACK    } from './subworkflows/local/meta_fallback'
+include { JOIN_FRAGMENTS   } from './subworkflows/local/join_fragments'
 include { VARIANT          } from './subworkflows/local/variant'
 include { SEQUENCE_ANALYSES } from './subworkflows/local/sequence_analyses'
 include { AGGREGATE_QC     } from './subworkflows/local/aggregate_qc'
@@ -18,6 +19,7 @@ include {
     STAGE_IO_FILTERED_FQ
     STAGE_IO_ASSEMBLY
     STAGE_IO_FLYE_INFO
+    STAGE_IO_FRAGMENT_INPUTS
     STAGE_IO_MEDAKA
     STAGE_IO_CONSENSUS
 } from './subworkflows/local/stage_io'
@@ -222,6 +224,18 @@ workflow {
             schemeFile(), file(reportHxb2(), checkIfExists: true), metaFallback()
         )
 
+    } else if (stage == 'fragment_join') {
+        // Stage 4b: two-fragment samples: pick or read-seed each fragment's consensus, score the
+        // overlap, join; SierraPy/BLAST on the genome (or SierraPy on the drm fragment)
+        STAGE_IO_FILTERED_FQ()
+        STAGE_IO_FRAGMENT_INPUTS()
+        JOIN_FRAGMENTS(
+            STAGE_IO_FILTERED_FQ.out.filter { meta, _fq -> meta.fragment },
+            STAGE_IO_FRAGMENT_INPUTS.out.iso_renamed, STAGE_IO_FRAGMENT_INPUTS.out.iso_info,
+            STAGE_IO_FRAGMENT_INPUTS.out.meta_renamed, STAGE_IO_FRAGMENT_INPUTS.out.meta_info,
+            schemeFile(), file(reportHxb2(), checkIfExists: true), boolParam('skip_sierrapy')
+        )
+
     } else if (stage == 'variant') {
         // Stage 5: per-reference variant calling + SnpEff annotation
         STAGE_IO_FILTERED_FQ()
@@ -230,7 +244,7 @@ workflow {
     } else if (stage == 'sequence_analyses') {
         // Stage 6: Stanford HIVDR (sierrapy) + BLAST (core_nt + los_alamos)
         STAGE_IO_MEDAKA()
-        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out, boolParam('skip_sierrapy'))
+        SEQUENCE_ANALYSES(STAGE_IO_MEDAKA.out, STAGE_IO_MEDAKA.out, boolParam('skip_sierrapy'))
 
     } else if (stage == 'aggregate_qc') {
         // Stage 7: QUAST + software-version manifest + MultiQC
@@ -267,10 +281,19 @@ workflow {
             schemeFile(), file(reportHxb2(), checkIfExists: true), metaFallback()
         )
 
+        // Two-fragment samples: per-fragment consensus, overlap score, join, genome analyses
+        JOIN_FRAGMENTS(
+            READ_QC.out.filtered_fq.filter { meta, _fq -> meta.fragment },
+            POLISH_CONSENSUS.out.consensus_renamed, ASSEMBLY.out.info,
+            META_FALLBACK.out.meta_renamed, META_FALLBACK.out.meta_info,
+            schemeFile(), file(reportHxb2(), checkIfExists: true), boolParam('skip_sierrapy')
+        )
+
         // Stages 5 & 6 run in parallel — both consume medaka consensus
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
         // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
-        SEQUENCE_ANALYSES(META_FALLBACK.out.consensus_renamed, boolParam('skip_sierrapy'))
+        SEQUENCE_ANALYSES(META_FALLBACK.out.consensus_renamed, META_FALLBACK.out.consensus_renamed,
+                          boolParam('skip_sierrapy'))
 
         // Stage 7: QUAST on consensus + MultiQC over all QC outputs
         def ch_all_versions = READ_QC.out.versions
@@ -278,6 +301,7 @@ workflow {
             .mix(ASSEMBLY.out.versions)
             .mix(POLISH_CONSENSUS.out.versions)
             .mix(META_FALLBACK.out.versions)
+            .mix(JOIN_FRAGMENTS.out.versions)
             .mix(VARIANT.out.versions)
             .mix(SEQUENCE_ANALYSES.out.versions)
 
