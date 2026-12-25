@@ -6,6 +6,7 @@ This directory contains Conda/Micromamba environment specifications used by the 
 | ----------------- | ------------------------------------------------------- |
 | `assemblers.yaml` | Assembly and consensus-generation tools                 |
 | `blast.yaml`      | Sequence similarity search and BLAST utilities          |
+| `fragment_join.yaml` | Contig pick, MetaFlye fallback and F1/F2 join (python, pysam, biopython, minimap2, samtools, seqkit) |
 | `kraken2.yaml`    | Optional taxonomic read QC (`--kraken2_db`)             |
 | `medaka.yaml`     | Medaka-based polishing and consensus calling            |
 | `qc_tools.yaml`   | Quality-control and reporting tools                     |

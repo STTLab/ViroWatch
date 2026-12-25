@@ -8,6 +8,7 @@ include { READ_QC          } from './subworkflows/local/read_qc'
 include { MAP_QC           } from './subworkflows/local/map_qc'
 include { ASSEMBLY         } from './subworkflows/local/assembly'
 include { POLISH_CONSENSUS } from './subworkflows/local/polish_consensus'
+include { META_FALLBACK    } from './subworkflows/local/meta_fallback'
 include { VARIANT          } from './subworkflows/local/variant'
 include { SEQUENCE_ANALYSES } from './subworkflows/local/sequence_analyses'
 include { AGGREGATE_QC     } from './subworkflows/local/aggregate_qc'
@@ -16,6 +17,7 @@ include {
     SAMPLESHEET_TO_CHANNEL
     STAGE_IO_FILTERED_FQ
     STAGE_IO_ASSEMBLY
+    STAGE_IO_FLYE_INFO
     STAGE_IO_MEDAKA
     STAGE_IO_CONSENSUS
 } from './subworkflows/local/stage_io'
@@ -100,6 +102,17 @@ def boolParam(String name) {
     if (s == 'true')  return true
     if (s == 'false') return false
     error "--${name} must be true or false, not '${v}'"
+}
+
+// The MetaFlye fallback runs with --flye_mode isolate and --flye_meta_fallback (default true)
+def metaFallback() {
+    return params.flye_mode == 'isolate' && boolParam('flye_meta_fallback')
+}
+
+// The fragment scheme file; a placeholder when it is not set (only fragments read it)
+def schemeFile() {
+    return params.fragment_scheme ? file(params.fragment_scheme, checkIfExists: true)
+                                  : file("${projectDir}/assets/schemes/hiv1_2frag.json")
 }
 
 // HXB2 FASTA for the run report's genome map: --report_hxb2, else the HXB2 entry of
@@ -195,12 +208,18 @@ workflow {
         ASSEMBLY(STAGE_IO_FILTERED_FQ.out)
 
     } else if (stage == 'polish_consensus') {
-        // Stage 4: Racon ×3 → Medaka consensus
+        // Stage 4: Racon ×3 → Medaka consensus, then the MetaFlye fallback (--flye_mode isolate)
         STAGE_IO_FILTERED_FQ()
         STAGE_IO_ASSEMBLY()
+        STAGE_IO_FLYE_INFO()
         POLISH_CONSENSUS(
             STAGE_IO_ASSEMBLY.out,
             STAGE_IO_FILTERED_FQ.out
+        )
+        META_FALLBACK(
+            STAGE_IO_FILTERED_FQ.out, STAGE_IO_FLYE_INFO.out,
+            POLISH_CONSENSUS.out.consensus, POLISH_CONSENSUS.out.consensus_renamed,
+            schemeFile(), file(reportHxb2(), checkIfExists: true), metaFallback()
         )
 
     } else if (stage == 'variant') {
@@ -241,17 +260,24 @@ workflow {
         ASSEMBLY(READ_QC.out.filtered_fq)
 
         POLISH_CONSENSUS(ASSEMBLY.out.assembly, READ_QC.out.filtered_fq)
+        // With --flye_mode isolate: flye --meta for ids without a usable contig
+        META_FALLBACK(
+            READ_QC.out.filtered_fq, ASSEMBLY.out.info,
+            POLISH_CONSENSUS.out.consensus, POLISH_CONSENSUS.out.consensus_renamed,
+            schemeFile(), file(reportHxb2(), checkIfExists: true), metaFallback()
+        )
 
         // Stages 5 & 6 run in parallel — both consume medaka consensus
         VARIANT(READ_QC.out.filtered_fq, refsChannel())
         // Use the contig-renamed fasta so BLAST/sierrapy hits carry the sample prefix
-        SEQUENCE_ANALYSES(POLISH_CONSENSUS.out.consensus_renamed, boolParam('skip_sierrapy'))
+        SEQUENCE_ANALYSES(META_FALLBACK.out.consensus_renamed, boolParam('skip_sierrapy'))
 
         // Stage 7: QUAST on consensus + MultiQC over all QC outputs
         def ch_all_versions = READ_QC.out.versions
             .mix(MAP_QC.out.versions)
             .mix(ASSEMBLY.out.versions)
             .mix(POLISH_CONSENSUS.out.versions)
+            .mix(META_FALLBACK.out.versions)
             .mix(VARIANT.out.versions)
             .mix(SEQUENCE_ANALYSES.out.versions)
 
@@ -260,6 +286,6 @@ workflow {
             .mix(MAP_QC.out.qualimap.map             { _meta, f -> f })
             .mix(ASSEMBLY.out.info.map               { _meta, f -> f })
 
-        AGGREGATE_QC(POLISH_CONSENSUS.out.consensus, ch_qc_files, ch_all_versions)
+        AGGREGATE_QC(META_FALLBACK.out.consensus, ch_qc_files, ch_all_versions)
     }
 }

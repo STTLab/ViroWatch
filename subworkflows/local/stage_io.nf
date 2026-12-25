@@ -132,30 +132,42 @@ workflow STAGE_IO_ASSEMBLY {
         }
 }
 
-// ── Medaka consensus (contig-renamed) from outdir → [meta, renamed_fasta] ────
-// Finds: <outdir>/<SID>/03_medaka_consensus/consensus.contig_renamed.fa
-// Use the contig-renamed file so BLAST/sierrapy hits carry the sample prefix.
+// ── Flye assembly_info from outdir → [meta, assembly_info.txt] ───────────────
+// Finds: <outdir>/<SID>/01_flye/assembly_info.txt (the isolate/default assembly)
 
-workflow STAGE_IO_MEDAKA {
+workflow STAGE_IO_FLYE_INFO {
     emit:
     channel
-        .fromPath("${params.outdir}/*/03_medaka_consensus/consensus.contig_renamed.fa", checkIfExists: true)
-        .map { fa ->
-            def meta = sampleMeta(fa.parent.parent.name)
-            [meta, fa]
+        .fromPath("${params.outdir}/*/01_flye/assembly_info.txt")
+        .map { f ->
+            def meta = sampleMeta(f.parent.parent.name)
+            [meta, f]
         }
 }
 
-// ── Medaka consensus (plain) from outdir → [meta, consensus_fasta] ───────────
-// Finds: <outdir>/<SID>/03_medaka_consensus/consensus.fasta
-// Used by QUAST; the plain fasta keeps the original medaka contig names.
+// ── Polished consensus from outdir → [meta, fasta] ───────────────────────────
+// The consensus each id goes on with: 03_medaka_consensus_meta/ (the MetaFlye fallback)
+// where it exists, else 03_medaka_consensus/.
+//   STAGE_IO_MEDAKA:    consensus.contig_renamed.fa (BLAST/sierrapy hits carry the sample prefix)
+//   STAGE_IO_CONSENSUS: consensus.fasta (QUAST; the original medaka contig names)
+
+workflow STAGE_IO_MEDAKA {
+    emit:
+    consensusPreferMeta('consensus.contig_renamed.fa')
+}
 
 workflow STAGE_IO_CONSENSUS {
     emit:
+    consensusPreferMeta('consensus.fasta')
+}
+
+def consensusPreferMeta(String name) {
     channel
-        .fromPath("${params.outdir}/*/03_medaka_consensus/consensus.fasta", checkIfExists: true)
-        .map { fa ->
-            def meta = sampleMeta(fa.parent.parent.name)
-            [meta, fa]
+        .fromPath("${params.outdir}/*/03_medaka_consensus{,_meta}/${name}")
+        .map { fa -> [fa.parent.parent.name, fa] }
+        .groupTuple()
+        .map { id, fas ->
+            def meta = fas.find { fa -> fa.parent.name.endsWith('_meta') }
+            [sampleMeta(id), meta ?: fas[0]]
         }
 }
