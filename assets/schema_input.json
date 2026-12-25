@@ -17,6 +17,12 @@
                 "pattern": "^\\S+\\.f(ast)?q(\\.gz)?$",
                 "errorMessage": "fastq must be a path ending in .fastq, .fq, .fastq.gz, or .fq.gz"
             },
+            "fragment": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]+$",
+                "errorMessage": "fragment must contain only letters and digits",
+                "description": "Optional. For samples sequenced as overlapping amplicons: the fragment this row's reads come from, as named in --fragment_scheme (e.g. F1, F2). A sample then has one row per fragment."
+            },
             "patient_id": {
                 "type": "string",
                 "description": "Accepted but not read by the pipeline; patient data is linked downstream by NosoGraph"

@@ -31,17 +31,22 @@ ViroWatch/
 │   ├── modules.config           # publishDir → 0N_ layout + ext.args per process
 │   ├── references.config        # per-reference list (HXB2 K03455.1 + CRF01_AE AF164485.1)
 │   ├── site.config              # pre-built micromamba env per process (-profile site)
-│   └── test.config              # tiny test profile (vendored FASTQ + bundled refs)
+│   ├── test.config              # tiny test profile (vendored FASTQ + bundled refs)
+│   └── test_fragments.config    # test + mixed full-genome / two-fragment samplesheet (0.3.0)
 ├── bin/
 │   ├── virowatch                # CLI wrapper: builds the samplesheet, calls nextflow run
 │   ├── virowatch_layout.py      # the 0N_ output paths (single definition)
 │   ├── emit_manifest.py         # NosoGraph run manifest
+│   ├── fragment_pick.py         # usable contig per id (MetaFlye fallback, fragment consensus)
+│   ├── fragment_join.py         # two-fragment overlap score and join
 │   └── virowatch_report.py      # run report (report_data.json + HTML)
 ├── assets/
 │   ├── schema_input.json        # samplesheet schema (documentation)
 │   ├── samplesheet_test.csv     # test samplesheet
+│   ├── samplesheet_test_fragments.csv  # test_fragments samplesheet
+│   ├── schemes/hiv1_2frag.json  # two-fragment scheme (F1/F2 spans, overlap primers, thresholds)
 │   ├── refs/                    # HXB2 (K03455.1) and CRF01_AE (AF164485.1) FASTA + GFF
-│   ├── test_data/               # ~100-read test FASTQ
+│   ├── test_data/               # ~100-read test FASTQ; simulated F1/F2 reads (simulate_fragments.py)
 │   ├── blast/                   # Los Alamos BLAST DB (pre-built + FASTA)
 │   ├── report/                  # report_data.json types
 │   └── gql/                     # sierrapy custom GraphQL queries
@@ -64,7 +69,11 @@ ViroWatch/
 │   ├── quast.nf                 # Phase 3  (assembly quality assessment)
 │   ├── multiqc.nf               # Phase 3  (aggregate QC report)
 │   ├── custom_dumpsoftwareversions.nf  # Phase 3  (software versions manifest)
-│   └── virowatch_report.nf      # 0.2.0    (--stage report)
+│   ├── virowatch_report.nf      # 0.2.0    (--stage report)
+│   ├── fragment_pick.nf         # 0.3.0    (usable contig; MetaFlye fallback decision)
+│   ├── fragment_reads.nf        # 0.3.0    (subsampled fragment reads)
+│   ├── readseed_seed.nf         # 0.3.0    (seed read for the read-seeded consensus)
+│   └── fragment_join.nf         # 0.3.0    (overlap score and join)
 ├── subworkflows/local/
 │   ├── read_qc.nf               # Phase 1
 │   ├── map_qc.nf                # Phase 1
@@ -73,8 +82,10 @@ ViroWatch/
 │   ├── variant.nf               # Phase 2  (per-ref fan-out)
 │   ├── sequence_analyses.nf     # Phase 2
 │   ├── aggregate_qc.nf          # Phase 3  (QUAST + MULTIQC + versions)
+│   ├── meta_fallback.nf         # 0.3.0    (MetaFlye fallback)
+│   ├── join_fragments.nf        # 0.3.0    (two-fragment samples)
 │   └── stage_io.nf              # Phase 1  (disk-based channel rebuild for --stage mode)
-├── envs/                        # 8 conda yamls (see Environments and containers)
+├── envs/                        # 9 conda yamls (see Environments and containers)
 ├── legacy/                      # original bash scripts (behavioural reference only)
 ├── airflow/
 │   └── virowatch_hiv_dag.py     # Phase 4 — trigger DAG (one BashOperator per --stage)
@@ -97,6 +108,13 @@ SEQKIT_RMDUP ──► CHOPPER ──┬──► NANOSTAT, KRAKEN2 (optional)  
                            │                           ──► SNPEFF ──► ANNOTATE_GENES  (variant)
                            │
                            └──► FLYE ──► RACON ──► MEDAKA_CONSENSUS           (assembly, polish_consensus)
+                                                        │   └─ --flye_mode isolate, no usable contig:
+                                                        │      PICK_ISOLATE ──► FLYE_META ──► RACON_META ──► MEDAKA_CONSENSUS_META
+                                                        │
+                                                        ├──► two-fragment samples, per fragment:            (fragment_join)
+                                                        │      FRAGMENT_PICK (isolate, MetaFlye) or READSEED_SEED ──► medaka ×2
+                                                        │      FRAGMENT_READS; per sample: FRAGMENT_JOIN ──► MEDAKA_GENOME
+                                                        │      ──► SIERRAPY + BLASTN on the genome (SIERRAPY on F1 when not joined)
                                                         │
                                                         ├──► SIERRAPY         (sequence_analyses)
                                                         ├──► BLASTN × each configured database
@@ -118,9 +136,10 @@ Nextflow 26 removed the `-entry` flag. Stages are selected via `params.stage`:
 | `read_qc` | SEQKIT_RMDUP → CHOPPER → NANOSTAT (+ KRAKEN2 with `--kraken2_db`) | `--input` samplesheet | `<SID>/`, `00_nanostat/<SID>/`, `00_kraken2/` |
 | `map_qc` | MINIMAP2_ALIGN → QUALIMAP_BAMQC | `outdir/*/*.filtered.fq.gz` | `00_qualimap/` |
 | `assembly` | FLYE | `outdir/*/*.filtered.fq.gz` | `01_flye/` |
-| `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS | filtered_fq + `01_flye/assembly.fasta` | `02_racon/`, `03_medaka_consensus/` |
+| `polish_consensus` | RACON ×3 → MEDAKA_CONSENSUS (+ MetaFlye fallback with `--flye_mode isolate`: PICK_ISOLATE → FLYE_META → RACON_META → MEDAKA_CONSENSUS_META) | filtered_fq + `01_flye/` | `02_racon/`, `03_medaka_consensus/` (+ `01_flye_meta/`, `02_racon_meta/`, `03_medaka_consensus_meta/`) |
+| `fragment_join` | per fragment FRAGMENT_PICK / READSEED_SEED + medaka ×2, FRAGMENT_READS; per sample FRAGMENT_JOIN → MEDAKA_GENOME → SIERRAPY + BLASTN | fragment ids (`pipeline_info/sample_groups.tsv`): filtered_fq, `01_flye*/assembly_info.txt`, `03_medaka_consensus*/` | `<sample>/06_fragment_join/` |
 | `variant` | MEDAKA_VARIANT ×ref → BCFTOOLS_PREP → SNPEFF → ANNOTATE_GENES | `outdir/*/*.filtered.fq.gz` | `05_medaka_variant/<REF>/` |
-| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus/consensus.contig_renamed.fa` | `sierrapy_result.0json`, `05_blast/` |
+| `sequence_analyses` | SIERRAPY + BLASTN | `outdir/*/03_medaka_consensus{_meta,}/consensus.contig_renamed.fa` (MetaFlye's where it exists) | `sierrapy_result.0json`, `05_blast/` |
 | `aggregate_qc` | QUAST + CUSTOM_DUMPSOFTWAREVERSIONS + MULTIQC | `outdir/*/03_medaka_consensus/consensus.fasta` + full outdir scan | `04_quast/`, `multiqc/`, `pipeline_info/` |
 | `report` | VIROWATCH_REPORT | the published outdir (after `emit_manifest.py`) | `report/` |
 | `all` (default) | all of the above in one run (manifest and report are built in `workflow.onComplete`) | `--input` samplesheet | everything above |
@@ -133,6 +152,7 @@ nextflow run . --stage read_qc           --outdir <outdir> --input <samplesheet>
 nextflow run . --stage map_qc            --outdir <outdir> --mapping_reference <fa> --mapping_reference_gff <gff> -resume
 nextflow run . --stage assembly          --outdir <outdir> -resume
 nextflow run . --stage polish_consensus  --outdir <outdir> -resume
+nextflow run . --stage fragment_join     --outdir <outdir> -resume
 nextflow run . --stage variant           --outdir <outdir> -resume
 nextflow run . --stage sequence_analyses --outdir <outdir> -resume
 nextflow run . --stage aggregate_qc      --outdir <outdir> -resume
@@ -166,6 +186,18 @@ change that module and this table together.
 | `05_blast/` | BLAST+ *(Phase 2)* | `medaka_consensus.fa.<db>.blast.{tsv,json}` |
 | `05_medaka_variant/<REF>/` | medaka_variant + SnpEff *(Phase 2)* | `medaka.annotated.vcf.gz` |
 | `sierrapy_result.0json` | sierrapy (Stanford HIVdb) *(Phase 2)* | HIVDR import source |
+| `01_flye_meta/`, `02_racon_meta/`, `03_medaka_consensus_meta/` | MetaFlye fallback *(0.3.0; `--flye_mode isolate`)* | as `01_flye/`, `02_racon/`, `03_medaka_consensus/`; where present, the consensus SierraPy, BLAST, QUAST and the manifest use |
+
+Two-fragment samples *(0.3.0)*: each fragment is a `<SID>` = `<sample>_<fragment>` with the layout
+above, and the sample has a folder of its own holding only `06_fragment_join/`:
+
+| Path (under `<outdir>/<sample>/06_fragment_join/`) | Tool | Key files |
+|---|---|---|
+| `join.json`, `fragment_source.tsv` | `bin/fragment_join.py` | status (`joined`, `not_joined_discordant`, `not_joined_no_overlap`, `missing_fragment`), verdict, per-fragment source (`flye`, `metaflye`, `readseed`) |
+| `overlap_score.tsv`, `overlap_columns.tsv`, `overlap_reads.tsv`, `candidate.fa`, `<F>.bam` | `bin/fragment_join.py` | the read-based overlap score |
+| `<sample>_<F>.fa`, `<sample>_fragments.fa`, `assembly_info.txt` | `bin/fragment_join.py` | each fragment's consensus; Flye-format info for NosoGraph |
+| `joined.fa`, `<sample>_genome.fa` | FRAGMENT_JOIN, MEDAKA_GENOME | the joined genome before and after its polish (joined only) |
+| `sierrapy_result.0json`, `05_blast/` | SIERRAPY, BLASTN | the genome's (SierraPy: the drm fragment's when not joined) |
 
 Run-level outputs (not under `<SID>/`):
 
@@ -174,7 +206,7 @@ Run-level outputs (not under `<SID>/`):
 | `multiqc/` | MultiQC *(Phase 3)* | `multiqc_report.html`, `multiqc_data/` |
 | `manifest.json` | `bin/emit_manifest.py` | NosoGraph run manifest |
 | `report/` | `bin/virowatch_report.py` *(0.2.0)* | `index.html`, `samples/<SID>.html`, `report_data.json` (see `docs/REPORT_CONTRACT.md`) |
-| `pipeline_info/` | CUSTOM_DUMPSOFTWAREVERSIONS *(Phase 3)* + NF built-ins | `software_versions.yml`, `execution_timeline.html`, `execution_report.html` |
+| `pipeline_info/` | CUSTOM_DUMPSOFTWAREVERSIONS *(Phase 3)* + NF built-ins | `software_versions.yml`, `execution_timeline.html`, `execution_report.html`, `manifest_inputs.json`, `sample_groups.tsv` (id → sample, fragment, scheme; 0.3.0) |
 
 References: **K03455.1** (HXB2) and **AF164485.1** (CRF01_AE). Both are config-driven via
 `conf/references.config`.
@@ -203,7 +235,7 @@ is meant to be edited.
 
 ## Environments and containers
 
-Eight conda envs in `envs/` (one per tool group); container images in each module for
+Nine conda envs in `envs/` (one per tool group); container images in each module for
 docker/singularity profiles:
 
 | Env | Tools |
@@ -216,6 +248,7 @@ docker/singularity profiles:
 | `report` | python, blast+ |
 | `blast` | blast+ |
 | `sierrapy` | sierrapy, gql |
+| `fragment_join` | python 3.12, pysam, biopython, minimap2, samtools, seqkit (0.3.0: contig pick, MetaFlye fallback decision, fragment join). Container built from this file by Seqera Containers: `community.wave.seqera.io/library/python_pysam_biopython_minimap2_pruned:a7627da706a40b41`. `-profile site` expects it as `/mnt/sdb/micromamba/envs/fragment_join` |
 
 For sites with pre-built micromamba environments, use `-profile site`. Edit
 `conf/site.config` to map each process name to its absolute environment path — Nextflow
@@ -364,6 +397,9 @@ Runtime bugs found and fixed during this run:
 ```bash
 # Topology (no tools invoked) — 22 processes:
 nextflow run . -profile test -stub-run
+
+# Two-fragment samples and the MetaFlye fallback (topology):
+nextflow run . -profile test_fragments -stub-run
 
 # Per-stage topology:
 nextflow run . -profile test -stub-run --stage read_qc

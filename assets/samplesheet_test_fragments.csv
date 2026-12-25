@@ -1,0 +1,6 @@
+sample,fastq,fragment
+full_01,test_data/sample_test.fq.gz,
+frag_joined,test_data/frag_F1.fq.gz,F1
+frag_joined,test_data/frag_F2.fq.gz,F2
+frag_discordant,test_data/frag_F1.fq.gz,F1
+frag_discordant,test_data/frag_F2_disc.fq.gz,F2

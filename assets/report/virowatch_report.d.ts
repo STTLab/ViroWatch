@@ -15,8 +15,13 @@
  * an empty string or 0. A section whose tool did not run for the sample is `null`.
  */
 
-/** "1.1" added RunSettings.skip_sierrapy and SampleReport.drug_resistance_status. */
-export type SchemaVersion = "1.0" | "1.1";
+/**
+ * "1.1" added RunSettings.skip_sierrapy and SampleReport.drug_resistance_status.
+ * "1.2" added two-fragment samples (ReportData.genomes, SampleReport.fragment/sample_group),
+ * SampleReport.consensus_source (MetaFlye fallback), the fragment/fallback RunSettings and the
+ * MapSegment classes "meta" and "disc".
+ */
+export type SchemaVersion = "1.0" | "1.1" | "1.2";
 
 /** Top level of report_data.json. */
 export interface ReportData {
@@ -29,8 +34,13 @@ export interface ReportData {
   run: RunInfo;
   /** Run-level caveats for the reader, e.g. a missing optional tool. */
   notes: string[];
-  /** One per published sample folder, sorted by sample_id. */
+  /**
+   * One per published sample folder, sorted by sample_id. A two-fragment sample has one
+   * entry per fragment (sample_id "<sample>_<fragment>", with `fragment` and `sample_group`).
+   */
   samples: SampleReport[];
+  /** Two-fragment samples at genome level (1.2+), sorted by sample; [] when there are none. */
+  genomes?: GenomeReport[];
 }
 
 // ── run level ────────────────────────────────────────────────────────────────
@@ -67,6 +77,12 @@ export interface RunSettings {
   mapping_reference?: string | null;
   /** --skip_sierrapy (1.1+): true = SierraPy was not run, by the user's choice. */
   skip_sierrapy?: boolean;
+  /** --flye_meta_fallback (1.2+); only acts with flye_mode "isolate". */
+  flye_meta_fallback?: boolean;
+  /** --fragment_scheme file, --fragment_subsample and --fragment_seed (1.2+). */
+  fragment_scheme?: string | null;
+  fragment_subsample?: number;
+  fragment_seed?: number;
 }
 
 /** One line of pipeline_info/software_versions.yml. */
@@ -80,6 +96,14 @@ export interface ToolVersion {
 
 export interface SampleReport {
   sample_id: string;
+  /** Two-fragment samples (1.2+): this entry's fragment, e.g. "F1", and its sample. */
+  fragment?: string;
+  sample_group?: string;
+  /**
+   * Which assembly `contigs` come from (1.2+): "metaflye" when the MetaFlye fallback ran
+   * (03_medaka_consensus_meta), else "flye"; null without a consensus.
+   */
+  consensus_source?: "flye" | "metaflye" | null;
   /** assembled = at least one consensus contig; no_assembly = ran, no contig; no_output = no read QC, mapping QC, variants or contig. */
   status: "assembled" | "no_assembly" | "no_output";
   read_qc: ReadQC | null;
@@ -253,8 +277,11 @@ export interface MapRow {
 export interface MapSegment {
   start: number;
   end: number;
-  /** "ctg" = Flye contig, "gen" = consensus contig. */
-  cls: "ctg" | "gen";
+  /**
+   * "ctg" = Flye contig or fragment, "gen" = consensus contig or joined genome,
+   * "meta" = MetaFlye contig (1.2+), "disc" = fragment of a DISCORDANT sample (1.2+).
+   */
+  cls: "ctg" | "gen" | "meta" | "disc";
   /** Fill colour; null = the class colour. */
   colour: string | null;
   /** Hover text. */
@@ -317,4 +344,80 @@ export interface VariantAnnotation {
   effect: string;
   hgvs_c: string;
   hgvs_p: string;
+}
+
+// ── two-fragment samples (1.2+) ─────────────────────────────────────────────
+
+/**
+ * joined = the fragments were joined into one genome;
+ * not_joined_discordant = the overlap has >= 2 fixed differences: the fragments come from
+ *   different viruses, no genome; not_joined_no_overlap = the overlap is shorter than the
+ *   scheme's minimum, longer than its maximum or below its identity; missing_fragment = a
+ *   fragment has no consensus. When not joined, drug resistance is the scheme's drm fragment's.
+ */
+export type GenomeStatus = "joined" | "not_joined_discordant" | "not_joined_no_overlap" | "missing_fragment";
+
+export interface GenomeReport {
+  /** The samplesheet sample; its fragments are SampleReports "<sample>_<fragment>". */
+  sample: string;
+  /** Fragment scheme name, e.g. "hiv1_2frag". */
+  scheme: string | null;
+  status: GenomeStatus;
+  /** In scheme order. */
+  fragments: FragmentReport[];
+  /** null when the overlap was not scored (a fragment missing). */
+  overlap: OverlapScore | null;
+  /** The joined genome (06_fragment_join/<sample>_genome.fa); null when not joined. */
+  genome: { name: string; length: number; hxb2: Hxb2Location | null; blast: Record<string, BlastHit[]> } | null;
+  /** Fragments and genome on HXB2; null as for SampleReport.hxb2_map. */
+  hxb2_map: GenomeMap | null;
+  /** SierraPy of the genome, or of resistance_source when not joined; null as for SampleReport. */
+  resistance: ContigResistance[] | null;
+  /** "genome", or the fragment the resistance comes from (e.g. "F1"). */
+  resistance_source: string | null;
+  drug_resistance_status: DrugResistanceStatus;
+}
+
+export interface FragmentReport {
+  fragment: string;
+  /** The fragment's SampleReport. */
+  sample_id: string;
+  /** flye / metaflye = a picked contig of that assembly; readseed = read-seeded consensus. */
+  source: "flye" | "metaflye" | "readseed" | "missing";
+  /** The picked contig ("<sample>_<fragment>_contig_N"); null for readseed or missing. */
+  contig: string | null;
+  length: number | null;
+  /** Reads used for the read-seeded consensus, the overlap scoring and the genome polish. */
+  reads: number | null;
+  hxb2: Hxb2Location | null;
+}
+
+/** The read-based overlap score (06_fragment_join/overlap_score.tsv). Counts are columns of the inner window. */
+export interface OverlapScore {
+  /** same_virus, "same_virus(polymorphic)", check, low_depth, DISCORDANT, or not_joined (outside the overlap limits). */
+  verdict: string | null;
+  /** Overlap length (bp) and identity (0–1) of the two fragment consensus sequences. */
+  bp: number | null;
+  identity: number | null;
+  fixed?: number | null;
+  shared?: number | null;
+  one_sided?: number | null;
+  indel_disc?: number | null;
+  low_depth?: number | null;
+  /** Scored window between the overlap primers. */
+  window_bp?: number | null;
+  primers?: string | null;
+  /** [last base taken from the first fragment, first base taken from the second], each in its own fragment's coordinates. */
+  junction?: [number, number] | null;
+  /** Reads used per fragment (first, second in scheme order). */
+  reads_f1?: number | null;
+  reads_f2?: number | null;
+  /** Median read depth in the window per fragment. */
+  depth_f1?: number | null;
+  depth_f2?: number | null;
+  /** Share of the first fragment's reads that look like the second (cross_f1), and the reverse. */
+  cross_f1?: number | null;
+  cross_f2?: number | null;
+  /** false when the overlap is not at the fragments' ends (> 50 bp in). */
+  at_fragment_ends?: boolean | null;
 }

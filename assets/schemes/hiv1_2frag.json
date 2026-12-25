@@ -1,0 +1,32 @@
+{
+    "name": "hiv1_2frag",
+    "description": "HIV-1 near-full genome as two overlapping amplicons, F1 (5') and F2 (3'), joined through their overlap of about 300 bp. Coordinates are HXB2 (K03455.1), 1-based inclusive.",
+    "reference": "K03455.1",
+    "fragments": ["F1", "F2"],
+    "expected_span": {
+        "F1": [525, 5211],
+        "F2": [4900, 9612]
+    },
+    "drm_fragment": "F1",
+    "pick": {
+        "min_span_fraction": 0.5
+    },
+    "overlap": {
+        "end_window_bp": 800,
+        "min_bp": 100,
+        "max_bp": 600,
+        "min_identity": 0.85,
+        "primers": {
+            "downstream_forward": "GGTTTATTTCAGGGASAGCAGAGA",
+            "upstream_reverse_rc": "AGCRTAAGTTCAGAAGTACAYATC",
+            "max_mismatches": 4
+        }
+    },
+    "scoring": {
+        "min_depth": 20,
+        "min_mapq": 20,
+        "cross": 0.10,
+        "junction_min_freq": 0.8,
+        "discordant_min_fixed": 2
+    }
+}

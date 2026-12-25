@@ -39,7 +39,7 @@
                 "stage": {
                     "type": "string",
                     "default": "all",
-                    "enum": ["all", "read_qc", "map_qc", "assembly", "polish_consensus", "variant", "sequence_analyses", "aggregate_qc", "report"],
+                    "enum": ["all", "read_qc", "map_qc", "assembly", "polish_consensus", "fragment_join", "variant", "sequence_analyses", "aggregate_qc", "report"],
                     "description": "Stage selector: run the full pipeline ('all') or a single stage for Airflow-staged execution"
                 }
             }
@@ -79,6 +79,13 @@
                     "enum": ["meta", "isolate"],
                     "description": "Flye assembly mode: 'meta' (flye --meta, uneven coverage / mixed populations) or 'isolate' (plain flye)"
                 },
+                "flye_meta_fallback": {
+                    "type": "boolean",
+                    "default": true,
+                    "title": "MetaFlye fallback",
+                    "description": "With --flye_mode isolate, assemble again with flye --meta when the isolate assembly gave no usable contig. A fragment needs a contig covering half its expected span; a full-genome sample needs any contig. The MetaFlye results are published to 01_flye_meta, 02_racon_meta and 03_medaka_consensus_meta.",
+                    "fa_icon": "fas fa-redo"
+                },
                 "kraken2_db": {
                     "type": "string",
                     "format": "directory-path",
@@ -115,6 +122,13 @@
                 "report_bandage": {
                     "type": "string",
                     "description": "Bandage executable; when set, the report includes assembly graph images"
+                },
+                "use_local_python": {
+                    "type": "boolean",
+                    "default": false,
+                    "title": "Use ~/.local Python packages",
+                    "description": "By default every task runs with PYTHONNOUSERSITE=1, so Python packages installed with pip --user (~/.local) cannot override the versions in the pipeline's environments and containers. true = let tasks use them.",
+                    "fa_icon": "fab fa-python"
                 },
                 "snpeff_config": {
                     "type": "string",
@@ -156,6 +170,35 @@
                 }
             }
         },
+        "fragment_options": {
+            "title": "Two-fragment samples",
+            "type": "object",
+            "fa_icon": "fas fa-puzzle-piece",
+            "description": "Samples sequenced as overlapping amplicons (samplesheet column `fragment`) are assembled per fragment and joined.",
+            "properties": {
+                "fragment_scheme": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "default": "${projectDir}/assets/schemes/hiv1_2frag.json",
+                    "description": "Fragment scheme JSON: fragment order, expected HXB2 spans, overlap primers and scoring thresholds.",
+                    "fa_icon": "fas fa-file-code"
+                },
+                "fragment_subsample": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 1,
+                    "description": "Reads per fragment used for the read-seeded consensus, overlap scoring and polishing the joined genome.",
+                    "fa_icon": "fas fa-random"
+                },
+                "fragment_seed": {
+                    "type": "integer",
+                    "default": 11,
+                    "description": "Seed for the seqkit shuffle that picks those reads.",
+                    "fa_icon": "fas fa-seedling"
+                }
+            }
+        },
         "max_job_request_options": {
             "title": "Max job request options",
             "type": "object",
@@ -183,6 +226,7 @@
         { "$ref": "#/$defs/input_output_options"    },
         { "$ref": "#/$defs/pipeline_options"        },
         { "$ref": "#/$defs/reference_options"       },
+        { "$ref": "#/$defs/fragment_options"        },
         { "$ref": "#/$defs/tool_params"             },
         { "$ref": "#/$defs/max_job_request_options" }
     ]
